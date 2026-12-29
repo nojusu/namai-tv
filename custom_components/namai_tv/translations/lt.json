@@ -1,0 +1,76 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Susieti televizorių",
+        "description": "Atidaryk „Namai TV“ televizoriuje ir įvesk ekrane rodomą kodą.",
+        "data": {
+          "code": "Kodas"
+        }
+      }
+    },
+    "error": {
+      "wrong_code": "Tokio kodo nerandu. Palauk kelias sekundes ir bandyk dar kartą."
+    },
+    "abort": {
+      "already_configured": "Televizorius susietas iš naujo."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Namai TV",
+        "menu_options": {
+          "apps": "Programos",
+          "home": "Namai",
+          "look": "Išvaizda ir dashboardas"
+        }
+      },
+      "apps": {
+        "title": "Programos",
+        "data": {
+          "apps": "Programos pradžios ekrane"
+        },
+        "data_description": {
+          "apps": "Rodomos tokia tvarka, kokia pasirenki. Jei tuščia, rodomos visos."
+        }
+      },
+      "home": {
+        "title": "Namai",
+        "data": {
+          "weather": "Orai",
+          "status": "Namų būsena",
+          "scenes": "Scenos ir skriptai",
+          "lights": "Šviesos ir jungikliai",
+          "cameras": "Kameros"
+        },
+        "data_description": {
+          "status": "Rodoma viršuje: žmonės, signalizacija, siurblys, temperatūra."
+        }
+      },
+      "look": {
+        "title": "Išvaizda ir dashboardas",
+        "data": {
+          "accent": "Spalva",
+          "rows": "Eilės",
+          "dashboard": "Dashboardo kelias",
+          "dashboard_name": "Dashboardo mygtuko pavadinimas"
+        },
+        "data_description": {
+          "rows": "Rodomos tokia tvarka, kokia pasirenki.",
+          "dashboard": "Pvz., /lovelace/tv. Atsidaro atskiru mygtuku. Jei tuščia, mygtuko nėra."
+        }
+      }
+    }
+  },
+  "selector": {
+    "rows": {
+      "options": {
+        "apps": "Programos",
+        "scenes": "Scenos",
+        "lights": "Šviesos",
+        "cameras": "Kameros"
+      }
+    }
+  }
+}

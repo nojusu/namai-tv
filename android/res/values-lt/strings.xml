@@ -1,0 +1,17 @@
+<resources>
+    <string name="date_format">EEEE, MMMM d \'d.\'</string>
+    <string name="apps">Programos</string>
+    <string name="scenes">Scenos</string>
+    <string name="lights">Šviesos</string>
+    <string name="cameras">Kameros</string>
+    <string name="all_apps">Visos</string>
+    <string name="settings">Nustatymai</string>
+    <string name="pair">Susieti namus</string>
+    <string name="dashboard">Dashboardas</string>
+    <string name="offline">Nėra ryšio</string>
+    <string name="address">Home Assistant adresas</string>
+    <string name="pair_hint">Home Assistant pridėk „Namai TV“ integraciją ir įvesk šį kodą</string>
+    <string name="pair_wait">Laukiu Home Assistant…</string>
+    <string name="pair_none">Šiuo adresu Namai TV nepasiekiu. Ar integracija įdiegta ir jos langas atidarytas?</string>
+    <string name="failed">Nepavyko</string>
+</resources>

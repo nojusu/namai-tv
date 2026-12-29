@@ -1,0 +1,15 @@
+account account-group air-filter alarm-light alert-circle-outline apps bed bell blinds briefcase broom candle
+ceiling-light ceiling-light-multiple cctv chandelier chair-rolling coffee cog-outline countertop desk desk-lamp
+dishwasher door door-closed door-open exit-run fan fire fireplace floor-lamp flower food fridge garage garage-open
+garage-variant gate glass-cocktail heat-pump heat-pump-outline home home-assistant home-automation home-export-outline
+home-heart home-outline home-thermometer-outline kettle lamp lamps lava-lamp led-strip led-strip-variant light-recessed
+light-switch lightbulb lightbulb-group lightbulb-group-outline lightbulb-multiple lightbulb-multiple-outline
+lightbulb-off lightbulb-on lightbulb-on-outline lightbulb-outline lock lock-open-outline lock-outline moon-waning-crescent
+motion-sensor movie movie-open movie-open-outline movie-play music outdoor-lamp palette palette-outline party-popper
+play play-circle-outline popcorn power power-plug power-socket-de power-socket-eu radiator robot-vacuum robot-vacuum-variant
+run shield-check shield-home shield-home-outline shield-lock shield-off-outline shower silverware-fork-knife sleep sofa
+sofa-outline spotlight-beam string-lights sun-wireless television television-classic television-play theater thermometer
+thermostat track-light vanity-light view-dashboard-outline wall-sconce washing-machine water water-percent
+weather-cloudy weather-fog weather-hail weather-lightning weather-lightning-rainy weather-night weather-partly-cloudy
+weather-pouring weather-rainy weather-snowy weather-snowy-rainy weather-sunny weather-windy weather-windy-variant
+white-balance-sunny window-closed window-open

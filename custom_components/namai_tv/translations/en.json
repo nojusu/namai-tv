@@ -1,0 +1,76 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Pair the TV",
+        "description": "Open Namai TV on the TV and enter the code on its screen.",
+        "data": {
+          "code": "Code"
+        }
+      }
+    },
+    "error": {
+      "wrong_code": "No TV shows this code. Wait a few seconds and try again."
+    },
+    "abort": {
+      "already_configured": "The TV was paired again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Namai TV",
+        "menu_options": {
+          "apps": "Apps",
+          "home": "Home",
+          "look": "Look and dashboard"
+        }
+      },
+      "apps": {
+        "title": "Apps",
+        "data": {
+          "apps": "Apps on the home screen"
+        },
+        "data_description": {
+          "apps": "Shown in the order you pick them. Empty shows all."
+        }
+      },
+      "home": {
+        "title": "Home",
+        "data": {
+          "weather": "Weather",
+          "status": "Home status",
+          "scenes": "Scenes and scripts",
+          "lights": "Lights and switches",
+          "cameras": "Cameras"
+        },
+        "data_description": {
+          "status": "Shown at the top: people, alarm, vacuum, temperature."
+        }
+      },
+      "look": {
+        "title": "Look and dashboard",
+        "data": {
+          "accent": "Color",
+          "rows": "Rows",
+          "dashboard": "Dashboard path",
+          "dashboard_name": "Dashboard button name"
+        },
+        "data_description": {
+          "rows": "Shown in the order you pick them.",
+          "dashboard": "For example /lovelace/tv. Opens from its own button. Empty hides it."
+        }
+      }
+    }
+  },
+  "selector": {
+    "rows": {
+      "options": {
+        "apps": "Apps",
+        "scenes": "Scenes",
+        "lights": "Lights",
+        "cameras": "Cameras"
+      }
+    }
+  }
+}
