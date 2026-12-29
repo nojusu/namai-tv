@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from io import BytesIO
 import logging
@@ -25,7 +25,7 @@ from homeassistant.const import (
     STATE_UNKNOWN,
 )
 from homeassistant.core import HomeAssistant, State, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.sun import get_astral_event_date, get_astral_location
@@ -37,6 +37,7 @@ from .const import (
     APP_TIMEOUT,
     BACKGROUNDS,
     CONF_APP_VERSION,
+    CONF_INSTALLED,
     CORNERS,
     DEFAULT_ACCENT,
     DOMAIN,
@@ -59,6 +60,7 @@ from .const import (
     PHOTO_FOLDER,
     ROWS,
     SIZES,
+    TV_PACKAGE,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -146,6 +148,9 @@ class TvHub:
         self._notices: deque[dict[str, Any]] = deque(maxlen=10)
         self.last_notice = self.rev
         self._noticed = asyncio.Event()
+        self._answers: dict[int, asyncio.Future[int | None]] = {}
+        self.foreground: str | None = None
+        self.foreground_listeners: list[Callable[[], None]] = []
         self._last_photo: str | None = None
         # The app that came with the integration, and the one being given to the TV now.
         self.bundled: tuple[str, bytes] | None = None
@@ -237,11 +242,70 @@ class TvHub:
         return found[1]
 
     @callback
-    def async_notify(self, notice: dict[str, Any]) -> None:
-        """Show a message over whatever the TV is playing."""
+    def async_notify(self, notice: dict[str, Any]) -> int:
+        """Show a message over whatever the TV is playing. Returns its number."""
         self.last_notice = max(self.last_notice + 1, int(time.time() * 1000))
         self._notices.append({**notice, "id": self.last_notice, "at": time.monotonic()})
+        if notice.get("buttons"):
+            self._answers[self.last_notice] = self.hass.loop.create_future()
         self.async_poke()
+        return self.last_notice
+
+    @callback
+    def async_answered(self, notice_id: int, index: int) -> bool:
+        """Somebody pressed a button, or the message went away without one (-1)."""
+        future = self._answers.get(notice_id)
+        if future is None or future.done():
+            return False
+        future.set_result(index if index >= 0 else None)
+        return True
+
+    @callback
+    def async_forget(self, notice_id: int) -> None:
+        """Nobody waits for this answer."""
+        self._answers.pop(notice_id, None)
+
+    async def async_answer(self, notice_id: int, timeout: float) -> int | None:
+        future = self._answers[notice_id]
+        try:
+            if time.monotonic() - self._seen > APP_SEEN:
+                return None  # The TV is off or away.
+            return await asyncio.wait_for(asyncio.shield(future), timeout)
+        except TimeoutError:
+            return None
+        finally:
+            self._answers.pop(notice_id, None)
+
+    @callback
+    def async_open(self, app: str) -> None:
+        """Open an app by the name the TV shows, or by its package."""
+        installed: dict[str, str] = self.entry.data.get(CONF_INSTALLED) or {}
+        wanted = app.strip().casefold()
+        for package, name in installed.items():
+            if wanted in (package.casefold(), name.casefold()):
+                self.async_notify({"open": package})
+                return
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="no_app", translation_placeholders={"app": app}
+        )
+
+    @callback
+    def async_foreground(self, package: str | None) -> None:
+        """The app on the screen: a package, "" while the screen is off, None if not known."""
+        if package == self.foreground:
+            return
+        self.foreground = package
+        for update in list(self.foreground_listeners):
+            update()
+
+    @property
+    def foreground_name(self) -> str | None:
+        if not self.foreground:
+            return None
+        if self.foreground == TV_PACKAGE:
+            return "Namai TV"
+        installed: dict[str, str] = self.entry.data.get(CONF_INSTALLED) or {}
+        return installed.get(self.foreground, self.foreground)
 
     @property
     def app_version(self) -> str | None:

@@ -23,6 +23,23 @@ show_notification:
           max: 120
           unit_of_measurement: s
           mode: box
+    buttons:
+      example: '["Taip", "Ne"]'
+      selector:
+        text:
+          multiple: true
+    tv:
+      selector:
+        config_entry:
+          integration: namai_tv
+
+open_app:
+  fields:
+    app:
+      required: true
+      example: Jellyfin
+      selector:
+        text:
     tv:
       selector:
         config_entry:

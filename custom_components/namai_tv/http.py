@@ -60,6 +60,8 @@ def async_register(hass: HomeAssistant) -> dict[str, Any]:
             AppsView,
             CameraView,
             StreamView,
+            AnswerView,
+            ForegroundView,
             SessionView,
             NoticesView,
             WeatherView,
@@ -266,9 +268,48 @@ class NoticesView(_View):
             after = None
         version = request.query.get("version", "")
         hub.async_seen(version if _VERSION.match(version) else None)
+        # Told every time, so a restarted Home Assistant knows it too.
+        if (app := request.query.get("app")) is not None and _known(app):
+            hub.async_foreground(app)
         items = await hub.async_notices(after, LIVE_TIMEOUT)
         last = items[-1]["id"] if items else hub.last_notice if after is None else after
         return self.json({"last": last, "items": items, "pip": hub.pip})
+
+
+def _known(app: Any) -> bool:
+    return app == "" or (isinstance(app, str) and bool(_PACKAGE.match(app)))
+
+
+class ForegroundView(_View):
+    url = "/api/namai_tv/foreground"
+    name = "api:namai_tv:foreground"
+
+    async def post(self, request: web.Request) -> web.Response:
+        if (hub := _hub(request)) is None:
+            return self.json({}, HTTPStatus.UNAUTHORIZED)
+        try:
+            app = (await request.json())["app"]
+        except (ValueError, KeyError, TypeError):
+            app = None
+        if not _known(app):
+            return self.json({}, HTTPStatus.BAD_REQUEST)
+        hub.async_foreground(app)
+        return self.json({})
+
+
+class AnswerView(_View):
+    url = "/api/namai_tv/answer"
+    name = "api:namai_tv:answer"
+
+    async def post(self, request: web.Request) -> web.Response:
+        if (hub := _hub(request)) is None:
+            return self.json({}, HTTPStatus.UNAUTHORIZED)
+        try:
+            body = await request.json()
+            notice_id, index = int(body["id"]), int(body["button"])
+        except (ValueError, KeyError, TypeError):
+            return self.json({}, HTTPStatus.BAD_REQUEST)
+        return self.json({"taken": hub.async_answered(notice_id, index)})
 
 
 class WeatherView(_View):

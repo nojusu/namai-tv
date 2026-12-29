@@ -67,10 +67,13 @@ final class Apps {
     }
 
     static void open(Activity a, String id) {
-        PackageManager pm = a.getPackageManager();
+        start(a, intent(a, id));
+    }
+
+    static Intent intent(Context c, String id) {
+        PackageManager pm = c.getPackageManager();
         Intent i = pm.getLeanbackLaunchIntentForPackage(id);
-        if (i == null) i = pm.getLaunchIntentForPackage(id);
-        start(a, i);
+        return i != null ? i : pm.getLaunchIntentForPackage(id);
     }
 
     static void start(Activity a, Intent i) {

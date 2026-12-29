@@ -42,6 +42,8 @@ NOTICE_TTL = 60
 
 PHOTO_FOLDER = "namai_tv"
 SERVICE_SHOW = "show_notification"
+SERVICE_OPEN = "open_app"
+TV_PACKAGE = "lt.nojus.namai"
 
 # Put in the release by GitHub, together with the integration.
 APP_FILE = "app/namai-tv.apk"

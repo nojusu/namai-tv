@@ -271,7 +271,7 @@ async def test_notices(hass, tv, monkeypatch):
     got = await (await asyncio.wait_for(wait, 2)).json()
     assert got["last"] == got["items"][0]["id"] > first["last"]
     assert got["items"][0] == {"id": got["last"], "title": "Priekis", "message": "Žmogus", "icon": "",
-                               "camera": "camera.a", "duration": 20}
+                               "camera": "camera.a", "duration": 20, "buttons": []}
     # Its camera is open for as long as the message lives (502: this test has no such camera).
     assert (await client.get("/api/namai_tv/camera/camera.a", headers=AUTH)).status == 502
     monkeypatch.setattr("custom_components.namai_tv.hub.NOTICE_TTL", -30)
@@ -335,7 +335,7 @@ async def test_app_update(hass, tv, aioclient_mock):
 
     client, entry = tv
     hub = entry.runtime_data
-    entity_id = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)[0].entity_id
+    entity_id = next(e.entity_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id) if e.domain == "update")
     assert (await client.get("/api/namai_tv/app", headers=AUTH)).status == 404
 
     # An app for a newer integration is not offered.
@@ -381,3 +381,49 @@ async def test_app_update(hass, tv, aioclient_mock):
     with pytest.raises(HomeAssistantError):
         await install()
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_question(hass, tv):
+    client, entry = tv
+    ask = lambda **kw: hass.async_create_task(hass.services.async_call(  # noqa: E731
+        "namai_tv", "show_notification", {"message": "Keisti?", "buttons": ["Taip", "Ne"], **kw},
+        blocking=True, return_response=True))
+    # Nobody is asked while the TV is away.
+    assert await asyncio.wait_for(ask(), 2) == {"button": None}
+    last = (await (await client.get("/api/namai_tv/notices", headers=AUTH)).json())["last"]
+    for index, expected in ((0, "Taip"), (1, "Ne"), (-1, None), (7, None)):
+        question = ask()
+        got = await (await client.get(f"/api/namai_tv/notices?after={last}", headers=AUTH)).json()
+        last = got["last"]
+        assert got["items"][0]["buttons"] == ["Taip", "Ne"] and got["items"][0]["duration"] == 20
+        body = {"id": last, "button": index}
+        assert (await client.post("/api/namai_tv/answer", json=body)).status == 401
+        assert await (await client.post("/api/namai_tv/answer", json=body, headers=AUTH)).json() == {"taken": True}
+        assert await asyncio.wait_for(question, 2) == {"button": expected}
+        assert await (await client.post("/api/namai_tv/answer", json=body, headers=AUTH)).json() == {"taken": False}
+    await hass.services.async_call("namai_tv", "show_notification", {"message": "x", "buttons": ["A"]}, blocking=True)
+    assert not entry.runtime_data._answers
+
+
+async def test_open_app(hass, tv):
+    from homeassistant.exceptions import ServiceValidationError
+    from homeassistant.helpers import entity_registry as er
+
+    client, entry = tv
+    await client.post("/api/namai_tv/apps", json={"apps": [{"id": "org.jellyfin.androidtv", "name": "Jellyfin"}]}, headers=AUTH)
+    sensor = next(e.entity_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id) if e.domain == "sensor")
+    assert hass.states.get(sensor).state == "unknown"
+    url = "/api/namai_tv/foreground"
+    assert (await client.post(url, json={"app": "org.jellyfin.androidtv"})).status == 401
+    assert (await client.post(url, json={"app": "a b"}, headers=AUTH)).status == 400
+    for app, state in (("org.jellyfin.androidtv", "Jellyfin"), ("lt.nojus.namai", "Namai TV"), ("x.y", "x.y"), ("", "unknown")):
+        assert (await client.post(url, json={"app": app}, headers=AUTH)).status == 200
+        assert hass.states.get(sensor).state == state
+    first = await (await client.get("/api/namai_tv/notices?app=org.jellyfin.androidtv", headers=AUTH)).json()
+    assert hass.states.get(sensor).state == "Jellyfin"
+
+    await hass.services.async_call("namai_tv", "open_app", {"app": "jellyfin"}, blocking=True)
+    got = await (await client.get(f"/api/namai_tv/notices?after={first['last']}", headers=AUTH)).json()
+    assert got["items"][0]["open"] == "org.jellyfin.androidtv"
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call("namai_tv", "open_app", {"app": "Netflix"}, blocking=True)

@@ -34,11 +34,26 @@ data:
   duration: 20             # sekundės, nebūtina
 ```
 
+Su `buttons` pranešimas tampa klausimu, o atsakymas grįžta į scriptą:
+
+```yaml
+- action: namai_tv.show_notification
+  data:
+    title: Ar pakeisti apšvietimą?
+    message: Pradėjai žiūrėti filmą
+    buttons: [Taip, Ne]
+  response_variable: atsakymas
+- if: "{{ atsakymas.button == 'Taip' }}"
+  then: ...
+```
+
+`namai_tv.open_app` atidaro programą, o jutiklis **Atidaryta programa** rodo, kuri dabar ekrane (kai ekranas išjungtas – `unknown`).
+
 Kad pranešimai matytųsi virš kitų programų, programai reikia leidimo: `adb shell appops set lt.nojus.namai SYSTEM_ALERT_WINDOW allow`. Kai ekranas išjungtas, pranešimai praleidžiami.
 
 ## Kameros mygtukas
 
-*Configure → Kameros mygtukas pulte*: parink kamerą ir pulto mygtuką. Mygtukas parodo ir paslepia kamerą ekrano kampe virš bet kurios programos. Tam reikia prieinamumo (accessibility) paslaugos `lt.nojus.namai/lt.nojus.namai.KeyService`. Ji mato tik pulto mygtukus, ekrano turinio neskaito.
+*Configure → Kameros mygtukas pulte*: parink kamerą ir pulto mygtuką. Mygtukas parodo ir paslepia kamerą ekrano kampe virš bet kurios programos. Tam reikia prieinamumo (accessibility) paslaugos `lt.nojus.namai/lt.nojus.namai.KeyService`. Ji mato pulto mygtukus ir atidarytos programos pavadinimą, ekrano turinio neskaito.
 
 ## Orai
 

@@ -143,6 +143,24 @@
         "tv": {
           "name": "Televizorius",
           "description": "Jei tuščia, rodoma visuose."
+        },
+        "buttons": {
+          "name": "Mygtukai",
+          "description": "Iki trijų, pvz., Taip ir Ne. Paspaustas mygtukas grąžinamas atsakyme kaip button, o nepasirinkus jis tuščias. Rodoma 20 s."
+        }
+      }
+    },
+    "open_app": {
+      "name": "Atidaryti programą",
+      "description": "Atidaro programą televizoriuje. Ekrano neįjungia.",
+      "fields": {
+        "app": {
+          "name": "Programa",
+          "description": "Pavadinimas, kokį rodo televizorius, arba paketas."
+        },
+        "tv": {
+          "name": "Televizorius",
+          "description": "Jei tuščia, atidaroma visuose."
         }
       }
     }
@@ -151,6 +169,11 @@
     "update": {
       "app": {
         "name": "TV programa"
+      }
+    },
+    "sensor": {
+      "open_app": {
+        "name": "Atidaryta programa"
       }
     }
   },
@@ -163,6 +186,9 @@
     },
     "no_download": {
       "message": "Nepavyko parsisiųsti programos iš GitHub. Pabandyk vėliau."
+    },
+    "no_app": {
+      "message": "Televizoriuje nėra programos {app}."
     }
   }
 }

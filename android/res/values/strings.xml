@@ -31,7 +31,7 @@
     <string name="now">Now</string>
     <string name="today">Today</string>
     <string name="pip_button">Namai TV camera button</string>
-    <string name="keys_hint">Lets a button on the remote show a camera in any app.</string>
+    <string name="keys_hint">Lets a button on the remote show a camera in any app, and tells Home Assistant which app is open. It does not read the screen.</string>
     <string name="button_press">Press a button on the remote</string>
     <string name="button_hint">It will show and hide the camera %1$s in any app, and stop doing what it did before. Back cancels.</string>
     <string name="button_nothing">Nothing came. The box does not pass this button to apps, try another. Back cancels.</string>

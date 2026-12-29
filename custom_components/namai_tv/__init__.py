@@ -2,24 +2,25 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .const import APP_FILE, APP_VERSION_FILE, DOMAIN, OPT_ROWS, SERVICE_SHOW, vol
+from .const import APP_FILE, APP_VERSION_FILE, DOMAIN, OPT_ROWS, SERVICE_OPEN, SERVICE_SHOW, vol
 from .http import async_forget_sessions, async_register
 from .hub import TvHub
 from .releases import Releases
 
 type NamaiTvConfigEntry = ConfigEntry[TvHub]
 
-PLATFORMS = [Platform.UPDATE]
+PLATFORMS = [Platform.SENSOR, Platform.UPDATE]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 _SHOW = vol.Schema(
@@ -29,9 +30,13 @@ _SHOW = vol.Schema(
         vol.Optional("icon", default=""): cv.string,
         vol.Optional("camera"): cv.entity_domain("camera"),
         vol.Optional("duration"): vol.All(vol.Coerce(int), vol.Range(min=3, max=120)),
+        vol.Optional("buttons"): vol.All(
+            cv.ensure_list, [cv.string], vol.Length(min=1, max=3)
+        ),
         vol.Optional("tv"): cv.string,
     }
 )
+_OPEN = vol.Schema({vol.Required("app"): cv.string, vol.Optional("tv"): cv.string})
 
 
 def _bundled() -> tuple[str, bytes] | None:
@@ -45,27 +50,62 @@ def _bundled() -> tuple[str, bytes] | None:
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    async def show(call: ServiceCall) -> None:
-        entries = [
-            e
+    def tvs(call: ServiceCall) -> list[TvHub]:
+        hubs = [
+            e.runtime_data
             for e in hass.config_entries.async_loaded_entries(DOMAIN)
             if call.data.get("tv") in (None, e.entry_id)
         ]
-        if not entries:
+        if not hubs:
             raise ServiceValidationError("No such Namai TV, or it is not loaded")
+        return hubs
+
+    async def show(call: ServiceCall) -> ServiceResponse:
+        hubs = tvs(call)
         camera = call.data.get("camera")
-        for entry in entries:
-            entry.runtime_data.async_notify(
+        buttons = [b[:30] for b in call.data.get("buttons") or []]
+        duration = call.data.get("duration") or (20 if camera or buttons else 8)
+        ids = [
+            hub.async_notify(
                 {
                     "title": call.data["title"][:120],
                     "message": call.data["message"][:400],
                     "icon": call.data["icon"][:60],
                     "camera": camera,
-                    "duration": call.data.get("duration") or (20 if camera else 8),
+                    "duration": duration,
+                    "buttons": buttons,
                 }
             )
+            for hub in hubs
+        ]
+        if not call.return_response:
+            for hub, i in zip(hubs, ids, strict=True):
+                hub.async_forget(i)
+            return None
+        if not buttons:
+            return {"button": None}
+        # The first TV somebody answers on decides.
+        waiting = [
+            hass.async_create_task(hub.async_answer(i, duration + 10))
+            for hub, i in zip(hubs, ids, strict=True)
+        ]
+        try:
+            for done in asyncio.as_completed(waiting):
+                if (index := await done) is not None and 0 <= index < len(buttons):
+                    return {"button": buttons[index]}
+            return {"button": None}
+        finally:
+            for task in waiting:
+                task.cancel()
 
-    hass.services.async_register(DOMAIN, SERVICE_SHOW, show, schema=_SHOW)
+    async def open_app(call: ServiceCall) -> None:
+        for hub in tvs(call):
+            hub.async_open(call.data["app"])
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_SHOW, show, schema=_SHOW, supports_response=SupportsResponse.OPTIONAL
+    )
+    hass.services.async_register(DOMAIN, SERVICE_OPEN, open_app, schema=_OPEN)
     return True
 
 

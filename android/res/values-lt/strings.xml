@@ -30,7 +30,7 @@
     <string name="now">Dabar</string>
     <string name="today">Šiandien</string>
     <string name="pip_button">Namai TV kameros mygtukas</string>
-    <string name="keys_hint">Leidžia pulto mygtuku bet kurioje programoje parodyti kamerą.</string>
+    <string name="keys_hint">Leidžia pulto mygtuku bet kurioje programoje parodyti kamerą ir praneša Home Assistant, kuri programa atidaryta. Ekrano turinio neskaito.</string>
     <string name="button_press">Paspausk pulto mygtuką</string>
     <string name="button_hint">Jis parodys ir paslėps kamerą %1$s bet kurioje programoje. Įprastai šis mygtukas nebeveiks. Atšaukti: Atgal.</string>
     <string name="button_nothing">Nieko negavau. Šio mygtuko boksas programoms neperduoda, pabandyk kitą. Atšaukti: Atgal.</string>

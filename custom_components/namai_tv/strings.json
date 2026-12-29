@@ -143,6 +143,24 @@
         "tv": {
           "name": "TV",
           "description": "Empty shows it on all."
+        },
+        "buttons": {
+          "name": "Buttons",
+          "description": "Up to three, such as Yes and No. The pressed one is returned in the response as button, empty if none was. Shown for 20 s."
+        }
+      }
+    },
+    "open_app": {
+      "name": "Open an app",
+      "description": "Opens an app on the TV. Does not turn the screen on.",
+      "fields": {
+        "app": {
+          "name": "App",
+          "description": "The name the TV shows, or the package."
+        },
+        "tv": {
+          "name": "TV",
+          "description": "Empty opens it on all."
         }
       }
     }
@@ -151,6 +169,11 @@
     "update": {
       "app": {
         "name": "TV app"
+      }
+    },
+    "sensor": {
+      "open_app": {
+        "name": "Open app"
       }
     }
   },
@@ -163,6 +186,9 @@
     },
     "no_download": {
       "message": "Could not download the app from GitHub. Try again later."
+    },
+    "no_app": {
+      "message": "The TV has no app {app}."
     }
   }
 }

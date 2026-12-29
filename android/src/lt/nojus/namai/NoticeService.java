@@ -16,6 +16,7 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -41,6 +42,8 @@ public class NoticeService extends Service {
     private Thread loop;
     private Thread camera;
     private FrameLayout shown;
+    /** Waits to take the shown message away. */
+    private Runnable close;
     private static NoticeService current;
     private FrameLayout corner;
     private Thread cornerCamera;
@@ -100,6 +103,7 @@ public class NoticeService extends Service {
     public void onDestroy() {
         loop.interrupt();
         ui.removeCallbacksAndMessages(null);
+        close = null;
         queue.clear();
         remove();
         closePip();
@@ -131,7 +135,8 @@ public class NoticeService extends Service {
             int fails = 0;
             while (!isInterrupted()) {
                 try {
-                    Api.Reply r = api.get("notices?version=" + version + (last < 0 ? "" : "&after=" + last), 40000, false);
+                    String app = KeyService.app;
+                    Api.Reply r = api.get("notices?version=" + version + (app == null ? "" : "&app=" + app) + (last < 0 ? "" : "&after=" + last), 40000, false);
                     if (r.code == 401) {
                         stopSelf();
                         return;
@@ -175,8 +180,16 @@ public class NoticeService extends Service {
             Updater.start(getApplicationContext(), api);
             return;
         }
+        if (!notice.isNull("open")) {
+            Intent app = Apps.intent(this, notice.optString("open"));
+            if (app != null) startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
         // Nobody sees it while the TV is off, and later it would be old news.
-        if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) return;
+        if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) {
+            answer(notice, -1);
+            return;
+        }
         if (notice.optBoolean("learn")) {
             closePip();
             startActivity(new Intent(this, ButtonActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -184,9 +197,11 @@ public class NoticeService extends Service {
         }
         if (!Settings.canDrawOverlays(this)) {
             Log.w("NamaiTV", "Not allowed to draw over other apps");
+            answer(notice, -1);
             return;
         }
         if (queue.size() < MAX_QUEUE) queue.add(notice);
+        else answer(notice, -1);
         if (shown == null) next();
     }
 
@@ -218,7 +233,7 @@ public class NoticeService extends Service {
         cp.setMargins(gap, gap, gap, gap);
         corner.addView(card, cp);
         if (!addOverlay(corner, (where.startsWith("top") ? Gravity.TOP : Gravity.BOTTOM)
-                | (where.endsWith("left") ? Gravity.START : Gravity.END))) {
+                | (where.endsWith("left") ? Gravity.START : Gravity.END), false)) {
             corner = null;
             return;
         }
@@ -251,9 +266,11 @@ public class NoticeService extends Service {
                 }).start();
     }
 
-    private boolean addOverlay(View v, int gravity) {
+    /** Only a question takes the remote from the app below. */
+    private boolean addOverlay(View v, int gravity, boolean asks) {
         WindowManager.LayoutParams p = new WindowManager.LayoutParams(-2, -2, TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                (asks ? WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        : WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
                         | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
         p.gravity = gravity;
@@ -275,9 +292,22 @@ public class NoticeService extends Service {
     }
 
     private void next() {
-        JSONObject notice = queue.poll();
+        final JSONObject notice = queue.poll();
         if (notice == null) return;
-        shown = new FrameLayout(this);
+        final boolean asks = asks(notice);
+        final long since = android.os.SystemClock.uptimeMillis();
+        shown = new FrameLayout(this) {
+            @Override
+            public boolean dispatchKeyEvent(KeyEvent e) {
+                // A press meant for the app below must not answer a question that just appeared.
+                if (android.os.SystemClock.uptimeMillis() - since < 500) return true;
+                if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+                    if (e.getAction() == KeyEvent.ACTION_UP) finish(notice, -1);
+                    return true;
+                }
+                return super.dispatchKeyEvent(e);
+            }
+        };
         shown.setClipChildren(false);
         final View card = card(notice);
         int gap = Ui.dp(this, 32);
@@ -285,28 +315,90 @@ public class NoticeService extends Service {
         // Room for the shadow and the slide.
         cp.setMargins(gap, gap, gap, gap);
         shown.addView(card, cp);
-        if (!addOverlay(shown, Gravity.TOP | Gravity.END)) {
+        if (!addOverlay(shown, Gravity.TOP | Gravity.END, asks)) {
             shown = null;
+            answer(notice, -1);
+            for (JSONObject waiting : queue) answer(waiting, -1);
             queue.clear();
             return;
         }
         card.setAlpha(0f);
         card.setTranslationX(gap);
         card.animate().alpha(1f).translationX(0f).setDuration(260).setInterpolator(Ui.EASE).start();
-        ui.postDelayed(new Runnable() {
+        if (asks) shown.requestFocus();
+        close = new Runnable() {
             @Override
             public void run() {
-                card.animate().alpha(0f).translationX(Ui.dp(NoticeService.this, 20)).setDuration(160)
-                        .setInterpolator(Ui.EASE)
-                        .withEndAction(new Runnable() {
-                            @Override
-                            public void run() {
-                                remove();
-                                next();
-                            }
-                        }).start();
+                finish(notice, -1);
             }
-        }, Math.max(3, Math.min(120, notice.optInt("duration", 8))) * 1000L);
+        };
+        ui.postDelayed(close, Math.max(3, Math.min(120, notice.optInt("duration", 8))) * 1000L);
+    }
+
+    private static boolean asks(JSONObject notice) {
+        JSONArray buttons = notice.optJSONArray("buttons");
+        return buttons != null && buttons.length() > 0;
+    }
+
+    /** Takes the message away, answered with a button or not (-1). */
+    private void finish(JSONObject notice, int button) {
+        if (close == null) return; // Already going.
+        ui.removeCallbacks(close);
+        close = null;
+        answer(notice, button);
+        shown.getChildAt(0).animate().alpha(0f).translationX(Ui.dp(this, 20)).setDuration(160)
+                .setInterpolator(Ui.EASE)
+                .withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        remove();
+                        next();
+                    }
+                }).start();
+    }
+
+    private void answer(JSONObject notice, final int button) {
+        if (!asks(notice)) return;
+        final long id = notice.optLong("id");
+        new Thread() {
+            @Override
+            public void run() {
+                try {
+                    api.post("answer", new JSONObject().put("id", id).put("button", button));
+                } catch (IOException | JSONException e) {
+                    Log.w("NamaiTV", "Answer not sent", e);
+                }
+            }
+        }.start();
+    }
+
+    private View buttons(final JSONObject notice) {
+        JSONArray names = notice.optJSONArray("buttons");
+        LinearLayout row = new LinearLayout(this);
+        int pad = Ui.dp(this, 14);
+        row.setPadding(pad, 0, pad, pad);
+        row.setClipToPadding(false);
+        row.setClipChildren(false);
+        for (int i = 0; i < names.length(); i++) {
+            final int index = i;
+            Tile tile = new Tile(this, 14);
+            tile.setColor(Ui.CARD_HIGH);
+            TextView t = Ui.text(this, 14, Ui.TEXT, true);
+            t.setGravity(Gravity.CENTER);
+            t.setText(names.optString(i));
+            tile.addView(t, new FrameLayout.LayoutParams(-1, -1));
+            tile.setContentDescription(names.optString(i));
+            tile.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    finish(notice, index);
+                }
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 42), 1f);
+            if (i > 0) p.leftMargin = Ui.dp(this, 10);
+            row.addView(tile, p);
+        }
+        return row;
     }
 
     private void remove() {
@@ -362,6 +454,7 @@ public class NoticeService extends Service {
         words.addView(t);
         line.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
         card.addView(line);
+        if (asks(notice)) card.addView(buttons(notice));
         return card;
     }
 
