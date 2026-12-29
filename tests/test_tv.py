@@ -120,6 +120,22 @@ async def test_camera(hass, tv, monkeypatch):
     assert r.status == 200 and await r.read() == b"jpg"
 
 
+async def test_stream(hass, tv, monkeypatch):
+    client, entry = tv
+    from custom_components.namai_tv import http as tv_http
+
+    async def stream(hass, entity_id, fmt):
+        assert (entity_id, fmt) == ("camera.a", "hls")
+        return "/api/hls/ab/master_playlist.m3u8"
+
+    monkeypatch.setattr(tv_http, "async_request_stream", stream)
+    url = "/api/namai_tv/stream/camera.a"
+    assert (await client.get(url)).status == 401
+    assert (await client.get(url, headers=AUTH)).status == 403
+    await _options(hass, entry, "home", {"cameras": ["camera.a"]})
+    assert await (await client.get(url, headers=AUTH)).json() == {"url": "/api/hls/ab/master_playlist.m3u8"}
+
+
 async def test_session(hass, tv):
     client, entry = tv
     post = lambda **kw: client.post("/api/namai_tv/session", json={}, headers={**AUTH, **kw})  # noqa: E731

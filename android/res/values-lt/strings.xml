@@ -41,4 +41,8 @@
     <string name="button_off_hint">Kompiuteryje paleisk: bash tv.sh idiegti</string>
     <string name="rain_then">Krituliai</string>
     <string name="no_hours">Šiai dienai valandinės prognozės nėra</string>
+    <string name="video_loading">Kraunamas vaizdas…</string>
+    <string name="video_sound_off">Garsas išjungtas  ·  OK įjungia</string>
+    <string name="video_sound_on">Garsas įjungtas  ·  OK išjungia</string>
+    <string name="video_none">Video nėra, rodau nuotraukas</string>
 </resources>

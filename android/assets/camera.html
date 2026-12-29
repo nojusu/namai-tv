@@ -1,0 +1,27 @@
+<!DOCTYPE html><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}video{width:100%;height:100%;object-fit:contain;display:block}
+</style><video id="v" autoplay muted playsinline></video><script>/*HLS*/</script><script>
+var video = document.getElementById("v"), hls, tries = 0, told = false;
+function failed(why) { if (hls) hls.destroy(); hls = null; TV.failed(ID, String(why)); }
+// "playing" can come before the first picture is drawn.
+video.addEventListener("timeupdate", function () {
+  if (told || !video.videoWidth || video.currentTime === 0) return;
+  told = true; TV.playing(ID, video.videoWidth + "x" + video.videoHeight);
+});
+function start(id, url) {
+  window.ID = id;
+  if (!window.Hls || !Hls.isSupported()) return failed("no MSE");
+  // The same settings as Home Assistant's own player.
+  hls = new Hls({ backBufferLength: 30, fragLoadingTimeOut: 30000, manifestLoadingTimeOut: 30000,
+    levelLoadingTimeOut: 30000, maxLiveSyncPlaybackRate: 2, lowLatencyMode: true });
+  hls.on(Hls.Events.ERROR, function (_, e) {
+    if (!e.fatal) return;
+    if (e.type === Hls.ErrorTypes.MEDIA_ERROR && tries++ < 2) hls.recoverMediaError();
+    else failed(e.details);
+  });
+  hls.loadSource(url);
+  hls.attachMedia(video);
+  video.play().catch(function () {});
+}
+function sound(on) { video.muted = !on; }
+</script>

@@ -42,4 +42,8 @@
     <string name="button_off_hint">Turn on Namai TV camera button in Settings → Accessibility</string>
     <string name="rain_then">Precipitation</string>
     <string name="no_hours">No hourly forecast for this day</string>
+    <string name="video_loading">Loading video…</string>
+    <string name="video_sound_off">Sound off  ·  OK turns it on</string>
+    <string name="video_sound_on">Sound on  ·  OK turns it off</string>
+    <string name="video_none">No video, showing pictures</string>
 </resources>

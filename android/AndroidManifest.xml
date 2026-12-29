@@ -25,7 +25,8 @@
         </activity>
         <activity android:name=".PairActivity" android:exported="true" android:excludeFromRecents="true" />
         <activity android:name=".AppsActivity" android:excludeFromRecents="true" />
-        <activity android:name=".CameraActivity" android:excludeFromRecents="true" />
+        <activity android:name=".CameraActivity" android:process=":web" android:excludeFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode" />
         <activity android:name=".WebActivity" android:process=":web" android:excludeFromRecents="true"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode" />
         <activity android:name=".WeatherActivity" android:excludeFromRecents="true" />

@@ -3,7 +3,7 @@
 Paprastas Android TV / Google TV pradžios ekranas, kuris nustatomas iš Home Assistant: programos, scenos, šviesos, kameros, orai ir namų būsena.
 
 - `custom_components/namai_tv` – Home Assistant integracija (susiejimas kodu, nustatymų langas, vietinis API)
-- `android` – TV programa (Java, be papildomų bibliotekų, ~230 KB)
+- `android` – TV programa (Java, be papildomų bibliotekų, ~340 KB, su [hls.js](https://github.com/video-dev/hls.js) kamerų vaizdui, Apache 2.0)
 
 ## Diegimas
 

@@ -6,6 +6,7 @@ endpoints below and only for the entities chosen in the options.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 from http import HTTPStatus
@@ -17,7 +18,7 @@ from typing import Any
 from aiohttp import web
 
 from homeassistant.auth.models import User
-from homeassistant.components.camera import async_get_image
+from homeassistant.components.camera import async_get_image, async_request_stream
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -58,6 +59,7 @@ def async_register(hass: HomeAssistant) -> dict[str, Any]:
             ActionView,
             AppsView,
             CameraView,
+            StreamView,
             SessionView,
             NoticesView,
             WeatherView,
@@ -228,6 +230,25 @@ class CameraView(_View):
             content_type=image.content_type,
             headers={"Cache-Control": "no-store"},
         )
+
+
+class StreamView(_View):
+    """Starts the camera's live video. The address has its own random key and ends when unused."""
+
+    url = "/api/namai_tv/stream/{entity_id}"
+    name = "api:namai_tv:stream"
+
+    async def get(self, request: web.Request, entity_id: str) -> web.Response:
+        if (hub := _hub(request)) is None:
+            return self.json({}, HTTPStatus.UNAUTHORIZED)
+        if not hub.may_see_camera(entity_id):
+            return self.json({}, HTTPStatus.FORBIDDEN)
+        try:
+            async with asyncio.timeout(30):
+                url = await async_request_stream(hub.hass, entity_id, "hls")
+        except (HomeAssistantError, TimeoutError):
+            return self.json({}, HTTPStatus.BAD_GATEWAY)
+        return self.json({"url": url})
 
 
 class NoticesView(_View):
