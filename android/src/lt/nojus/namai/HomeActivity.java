@@ -15,7 +15,6 @@ import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -44,7 +43,7 @@ public class HomeActivity extends Activity {
     private final class Row {
         final LinearLayout box;
         final LinearLayout tiles;
-        final HorizontalScrollView scroll;
+        final Strip scroll;
         final Map<String, View> byId = new HashMap<>();
         String signature = "";
 
@@ -59,13 +58,13 @@ public class HomeActivity extends Activity {
                 box.addView(t);
                 loose.add(t);
             }
-            scroll = new HorizontalScrollView(HomeActivity.this);
-            scroll.setHorizontalScrollBarEnabled(false);
+            scroll = new Strip(HomeActivity.this, dp(48));
             scroll.setClipToPadding(false);
             scroll.setClipChildren(false);
-            scroll.setFocusable(false);
-            scroll.setPadding(dp(41), dp(11), dp(41), dp(13));
+            scroll.setPadding(0, dp(11), 0, dp(13));
             tiles = new LinearLayout(HomeActivity.this);
+            // Inside the scrolled part, so the row can always return to its very start.
+            tiles.setPadding(dp(41), 0, dp(41), 0);
             tiles.setClipChildren(false);
             tiles.setClipToPadding(false);
             scroll.addView(tiles);

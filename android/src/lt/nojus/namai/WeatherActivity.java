@@ -7,7 +7,6 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -40,7 +39,7 @@ public class WeatherActivity extends Activity {
     private JSONObject now;
     private JSONArray days;
     private LinearLayout head;
-    private HorizontalScrollView strip;
+    private Strip strip;
 
     private int dp(float v) {
         return Ui.dp(this, v);
@@ -310,9 +309,7 @@ public class WeatherActivity extends Activity {
     }
 
     private View hours(JSONArray hours) {
-        strip = new HorizontalScrollView(this);
-        strip.setHorizontalScrollBarEnabled(false);
-        strip.setFocusable(false);
+        strip = new Strip(this, dp(76));
         strip.setBackground(Ui.round(GLASS, dp(22)));
         Ui.clip(strip, dp(22));
         LinearLayout line = new LinearLayout(this);
