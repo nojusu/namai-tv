@@ -1,7 +1,15 @@
 <resources>
     <style name="App" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowAnimationStyle">@style/Pages</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:colorAccent">#5dd5fb</item>
+    </style>
+    <!-- A page appears over the one before it, which stays. Two crossing fades would dip into black. -->
+    <style name="Pages" parent="android:Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/open</item>
+        <item name="android:activityOpenExitAnimation">@anim/stay</item>
+        <item name="android:activityCloseEnterAnimation">@anim/stay</item>
+        <item name="android:activityCloseExitAnimation">@anim/close</item>
     </style>
     <color name="bg">#11131c</color>
 </resources>

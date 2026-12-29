@@ -46,6 +46,7 @@ public class HomeActivity extends Activity {
         final Strip scroll;
         final Map<String, View> byId = new HashMap<>();
         String signature = "";
+        boolean first;
 
         Row(int title, float height) {
             box = new LinearLayout(HomeActivity.this);
@@ -76,12 +77,14 @@ public class HomeActivity extends Activity {
             p.setMargins(dp(7), 0, dp(7), 0);
             tiles.addView(v, p);
             byId.put(id, v);
-            Ui.rise(v, tiles.getChildCount());
+            // Only when the screen first fills. A changed list is simply there.
+            if (first) Ui.rise(v, tiles.getChildCount());
         }
 
         /** True if the tiles have to be made again. */
         boolean reset(String wanted) {
             if (wanted.equals(signature)) return false;
+            first = signature.isEmpty();
             signature = wanted;
             tiles.removeAllViews();
             byId.clear();
@@ -531,7 +534,6 @@ public class HomeActivity extends Activity {
             tile.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    tile.pulse();
                     act(i.optString("id"));
                 }
             });
@@ -558,7 +560,6 @@ public class HomeActivity extends Activity {
                 tile.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        tile.pulse();
                         // Shown at once; the real state follows from Home Assistant.
                         paintLight(tile, i, !Boolean.TRUE.equals(tile.getTag()));
                         act(i.optString("id"));

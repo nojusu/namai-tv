@@ -125,7 +125,7 @@ final class Apps {
             protected void onPostExecute(Drawable[] art) {
                 if (art[0] != null) {
                     banner.setImageDrawable(art[0]);
-                    banner.animate().alpha(1f).setDuration(250).start();
+                    banner.animate().alpha(1f).setDuration(150).start();
                     plain.setVisibility(View.INVISIBLE);
                 } else {
                     icon.setImageDrawable(art[1]);

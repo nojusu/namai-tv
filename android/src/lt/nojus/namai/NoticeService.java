@@ -223,9 +223,9 @@ public class NoticeService extends Service {
             return;
         }
         card.setAlpha(0f);
-        card.setScaleX(.92f);
-        card.setScaleY(.92f);
-        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(Ui.EASE).start();
+        card.setScaleX(.95f);
+        card.setScaleY(.95f);
+        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(Ui.EASE).start();
         cornerCamera = new Camera(pip.optString("camera"), picture, 960, 150);
         cornerCamera.start();
     }
@@ -233,8 +233,22 @@ public class NoticeService extends Service {
     private void closePip() {
         if (cornerCamera != null) cornerCamera.interrupt();
         cornerCamera = null;
-        if (corner != null) removeOverlay(corner);
+        // Gone for the button at once, so pressing it again while this fades opens a new one.
+        final FrameLayout old = corner;
         corner = null;
+        if (old == null) return;
+        if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) {
+            // Nothing moves while the screen is off, and it must not be there when it comes back.
+            removeOverlay(old);
+            return;
+        }
+        old.getChildAt(0).animate().alpha(0f).scaleX(.97f).scaleY(.97f).setDuration(120).setInterpolator(Ui.EASE)
+                .withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        removeOverlay(old);
+                    }
+                }).start();
     }
 
     private boolean addOverlay(View v, int gravity) {
@@ -278,11 +292,12 @@ public class NoticeService extends Service {
         }
         card.setAlpha(0f);
         card.setTranslationX(gap);
-        card.animate().alpha(1f).translationX(0f).setDuration(320).setInterpolator(Ui.EASE).start();
+        card.animate().alpha(1f).translationX(0f).setDuration(260).setInterpolator(Ui.EASE).start();
         ui.postDelayed(new Runnable() {
             @Override
             public void run() {
-                card.animate().alpha(0f).translationX(Ui.dp(NoticeService.this, 20)).setDuration(200)
+                card.animate().alpha(0f).translationX(Ui.dp(NoticeService.this, 20)).setDuration(160)
+                        .setInterpolator(Ui.EASE)
                         .withEndAction(new Runnable() {
                             @Override
                             public void run() {

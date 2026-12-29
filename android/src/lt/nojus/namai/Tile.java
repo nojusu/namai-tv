@@ -69,20 +69,29 @@ class Tile extends FrameLayout {
         super.onFocusChanged(focused, direction, previous);
         fill.setColor(shade(focused));
         outline(focused);
-        animate().scaleX(focused ? 1.07f : 1f).scaleY(focused ? 1.07f : 1f)
-                .translationZ(focused && !glass ? Ui.dp(getContext(), 8) : 0)
-                .alpha(1f).translationY(0f)
-                .setStartDelay(0).setDuration(focused ? 200 : 160).setInterpolator(Ui.EASE).start();
+        // Drawn over its neighbours at once. Growing the shadow would redraw it on every frame.
+        setTranslationZ(focused && !glass ? Ui.dp(getContext(), 8) : focused ? 1 : 0);
+        settle(focused ? 120 : 90);
     }
 
-    /** Confirms a press before Home Assistant answers. */
-    void pulse() {
-        animate().scaleX(.97f).scaleY(.97f).setStartDelay(0).setDuration(90).withEndAction(new Runnable() {
-            @Override
-            public void run() {
-                float s = isFocused() ? 1.07f : 1f;
-                animate().scaleX(s).scaleY(s).setDuration(260).setInterpolator(Ui.EASE).start();
-            }
-        }).start();
+    /** The answer to a press starts when the button goes down, not after it is let go. */
+    @Override
+    public void setPressed(boolean pressed) {
+        boolean changed = pressed != isPressed();
+        super.setPressed(pressed);
+        if (changed) settle(pressed ? 90 : 150);
+    }
+
+    /** Moves from wherever the tile is now, so quick steps with the remote never jump or queue up. */
+    private void settle(int ms) {
+        float scale = 1;
+        if (isFocused()) {
+            // Every tile grows by about the same amount, not by the same percentage.
+            int size = Math.max(getWidth(), getHeight());
+            scale = size == 0 ? 1.05f : Math.min(1.1f, 1 + Ui.dp(getContext(), 9) / (float) size);
+        }
+        if (isPressed()) scale *= .96f;
+        animate().scaleX(scale).scaleY(scale).alpha(1f).translationY(0f)
+                .setStartDelay(0).setDuration(ms).setInterpolator(Ui.EASE).start();
     }
 }

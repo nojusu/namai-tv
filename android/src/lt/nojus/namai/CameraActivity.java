@@ -52,7 +52,7 @@ public class CameraActivity extends Activity {
     private final Runnable hideLabel = new Runnable() {
         @Override
         public void run() {
-            label.animate().alpha(0f).setDuration(400).start();
+            label.animate().alpha(0f).setDuration(200).start();
         }
     };
 
@@ -195,7 +195,7 @@ public class CameraActivity extends Activity {
                 public void run() {
                     if (id != turn || video == null) return;
                     playing = true;
-                    video.animate().alpha(1f).setDuration(350).start();
+                    video.animate().alpha(1f).setDuration(200).start();
                     if (sound) video.evaluateJavascript("sound(true)", null);
                     tell(sound ? R.string.video_sound_on : R.string.video_sound_off);
                     label.postDelayed(hideLabel, 4000);

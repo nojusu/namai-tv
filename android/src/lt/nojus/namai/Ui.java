@@ -125,6 +125,12 @@ final class Ui {
         return c.getResources().getIdentifier("mdi_" + name.replace('-', '_'), "drawable", c.getPackageName());
     }
 
+    /** The owner turned animations off in the system settings. */
+    static boolean still(Context c) {
+        return android.provider.Settings.Global.getFloat(c.getContentResolver(),
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f;
+    }
+
     static void clip(View v, final float radius) {
         v.setOutlineProvider(new ViewOutlineProvider() {
             @Override
@@ -138,8 +144,8 @@ final class Ui {
     /** A short entrance, staggered by position. */
     static void rise(View v, int index) {
         v.setAlpha(0f);
-        v.setTranslationY(dp(v.getContext(), 14));
-        v.animate().alpha(1f).translationY(0f).setDuration(400).setStartDelay(Math.min(index, 8) * 30L)
+        v.setTranslationY(dp(v.getContext(), 8));
+        v.animate().alpha(1f).translationY(0f).setDuration(240).setStartDelay(Math.min(index, 6) * 25L)
                 .setInterpolator(EASE).start();
     }
 }

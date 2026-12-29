@@ -17,6 +17,10 @@ final class SkyView extends View {
         }
     };
     private boolean asked;
+    /** The home screen's sky. The weather page starts from it, so opening it changes no background. */
+    private static Sky shared;
+    private static int sharedWidth;
+
     private String wanted = "";
     private volatile int making;
     private Sky sky;
@@ -75,10 +79,16 @@ final class SkyView extends View {
     }
 
     private void swap(Sky next) {
+        if (!quick) {
+            shared = next;
+            sharedWidth = getWidth();
+        }
         if (sky == null) {
             sky = next;
             setAlpha(0f);
-            animate().alpha(1f).setDuration(700).start();
+            animate().alpha(1f).setDuration(400).start();
+        } else if (Ui.still(getContext())) {
+            sky = next;
         } else if (before != null) {
             after = next;
         } else {
@@ -105,6 +115,7 @@ final class SkyView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         super.onSizeChanged(w, h, oldW, oldH);
+        if (sky == null && shared != null && sharedWidth == w) sky = shared;
         if (asked) make();
     }
 
@@ -115,7 +126,6 @@ final class SkyView extends View {
         double t = now / 1000d;
         float p = before == null ? 1 : progress(now);
         if (p >= 1 && before != null) {
-            sky.place(sky.discX, sky.discY);
             before = null;
             if (after != null) {
                 turn(after);
@@ -124,6 +134,8 @@ final class SkyView extends View {
             }
         }
         if (before == null) {
+            // The same sky may have been moved by another page.
+            sky.place(sky.discX, sky.discY);
             sky.draw(canvas, t);
         } else {
             if (before.disc && sky.disc) {
@@ -140,7 +152,7 @@ final class SkyView extends View {
         }
         // Not called while another app covers the window, so nothing moves then.
         removeCallbacks(frame);
-        if (getWindowVisibility() == VISIBLE) postDelayed(frame, before == null ? FRAME_MS : 8);
+        if (getWindowVisibility() == VISIBLE && !Ui.still(getContext())) postDelayed(frame, before == null ? FRAME_MS : 8);
     }
 
     @Override
