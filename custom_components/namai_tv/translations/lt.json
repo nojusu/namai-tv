@@ -23,7 +23,7 @@
         "menu_options": {
           "apps": "Programos",
           "home": "Namai",
-          "watch": "Tęsti žiūrėjimą",
+          "pip": "Kameros mygtukas pulte",
           "look": "Išvaizda ir dashboardas"
         }
       },
@@ -33,29 +33,35 @@
           "apps": "Programos pradžios ekrane"
         },
         "data_description": {
-          "apps": "Rodomos tokia tvarka, kokia pasirenki. Jei tuščia, rodomos visos."
+          "apps": "Tempk, jei nori pakeisti eilę. Jei tuščia, rodomos visos."
         }
       },
       "home": {
         "title": "Namai",
         "data": {
           "weather": "Orai",
+          "outdoor": "Lauko temperatūra",
           "status": "Namų būsena",
           "scenes": "Scenos ir skriptai",
           "lights": "Šviesos ir jungikliai",
           "cameras": "Kameros"
         },
         "data_description": {
-          "status": "Rodoma viršuje: žmonės, signalizacija, siurblys, temperatūra."
+          "status": "Rodoma viršuje: žmonės, signalizacija, siurblys, temperatūra.",
+          "outdoor": "Tavo termometras. Rodoma vietoj orų prognozės temperatūros."
         }
       },
-      "watch": {
-        "title": "Tęsti žiūrėjimą",
+      "pip": {
+        "title": "Kameros mygtukas pulte",
+        "description": "Pasirinktas pulto mygtukas parodo kamerą ekrano kampe virš bet kurios programos. Paspaudus dar kartą, ji dingsta.",
         "data": {
-          "jellyfin_user": "Jellyfin naudotojas"
+          "pip_camera": "Kamera",
+          "pip_corner": "Kampas",
+          "pip_size": "Dydis",
+          "learn": "Parinkti pulto mygtuką"
         },
         "data_description": {
-          "jellyfin_user": "Kieno filmus ir serialus rodyti. Parink tą, kuris prisijungęs Jellyfin programoje šiame televizoriuje. Jei tuščia, imamas tas, kuriuo prisijungęs Home Assistant."
+          "learn": "Televizorius turi būti įjungtas. Išsaugojus jame atsidarys langas, tada paspausk norimą mygtuką."
         }
       },
       "look": {
@@ -69,22 +75,18 @@
           "background": "Fonas"
         },
         "data_description": {
-          "rows": "Rodomos tokia tvarka, kokia pasirenki.",
+          "rows": "Tempk, jei nori pakeisti eilę.",
           "dashboard": "Pvz., /lovelace/tv. Atsidaro atskiru mygtuku. Jei tuščia, mygtuko nėra.",
           "dashboard_user": "Televizorius prie dashboardo prisijungs pats, be slaptažodžio. Rodomi tik naudotojai be administratoriaus teisių: sukurk tokį Settings → People.",
           "background": "Nuotraukas įkelk: Media → My media → namai_tv."
         }
       }
-    },
-    "abort": {
-      "no_jellyfin": "Pirma pridėk Jellyfin integraciją prie Home Assistant."
     }
   },
   "selector": {
     "rows": {
       "options": {
         "apps": "Programos",
-        "watch": "Tęsti žiūrėjimą",
         "scenes": "Scenos",
         "lights": "Šviesos",
         "cameras": "Kameros"
@@ -95,6 +97,21 @@
         "color": "Spalva",
         "weather": "Paros metas ir orai",
         "photo": "Mano nuotraukos"
+      }
+    },
+    "corner": {
+      "options": {
+        "bottom_right": "Apačioje dešinėje",
+        "top_right": "Viršuje dešinėje",
+        "bottom_left": "Apačioje kairėje",
+        "top_left": "Viršuje kairėje"
+      }
+    },
+    "size": {
+      "options": {
+        "small": "Mažas",
+        "medium": "Vidutinis",
+        "large": "Didelis"
       }
     }
   },

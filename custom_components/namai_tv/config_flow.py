@@ -18,6 +18,7 @@ from .const import (
     CONF_DEVICE_ID,
     CONF_INSTALLED,
     CONF_SECRET_HASH,
+    CORNERS,
     DEFAULT_ACCENT,
     DOMAIN,
     OPT_ACCENT,
@@ -27,24 +28,27 @@ from .const import (
     OPT_DASHBOARD,
     OPT_DASHBOARD_NAME,
     OPT_DASHBOARD_USER,
-    OPT_JELLYFIN_USER,
     OPT_LIGHTS,
+    OPT_OUTDOOR,
+    OPT_PIP_CAMERA,
+    OPT_PIP_CORNER,
+    OPT_PIP_SIZE,
     OPT_ROWS,
     OPT_SCENES,
     OPT_STATUS,
     OPT_WEATHER,
     ROWS,
+    SIZES,
     vol,
 )
 from .http import async_register, async_take_pending
-from .watch import async_users
 
 
 class NamaiTvConfigFlow(ConfigFlow, domain=DOMAIN):
     """The TV shows a code, the user types it here."""
 
     VERSION = 1
-    MINOR_VERSION = 2
+    MINOR_VERSION = 3
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         async_register(self.hass)
@@ -76,9 +80,24 @@ def _entities(*domains: str, multiple: bool = True) -> sel.EntitySelector:
     return sel.EntitySelector(config)
 
 
+class _OrderedSelect(sel.SelectSelector):
+    """The frontend can reorder the choices by dragging, but the backend has no option for it."""
+
+    def serialize(self) -> dict[str, Any]:
+        return {"selector": {self.selector_type: {**self.config, "reorder": True}}}
+
+
+def _choice(options: list[str], translation_key: str) -> sel.SelectSelector:
+    return sel.SelectSelector(
+        sel.SelectSelectorConfig(
+            options=options, mode=sel.SelectSelectorMode.DROPDOWN, translation_key=translation_key
+        )
+    )
+
+
 class NamaiTvOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["apps", "home", "watch", "look"])
+        return self.async_show_menu(step_id="init", menu_options=["apps", "home", "pip", "look"])
 
     def _step(
         self,
@@ -107,7 +126,7 @@ class NamaiTvOptionsFlow(OptionsFlow):
             for k, v in sorted(installed.items(), key=lambda i: i[1].casefold())
         ]
         schema = {
-            vol.Optional(OPT_APPS): sel.SelectSelector(
+            vol.Optional(OPT_APPS): _OrderedSelect(
                 sel.SelectSelectorConfig(
                     options=choices, multiple=True, mode=sel.SelectSelectorMode.DROPDOWN
                 )
@@ -118,6 +137,9 @@ class NamaiTvOptionsFlow(OptionsFlow):
     async def async_step_home(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         schema = {
             vol.Optional(OPT_WEATHER): _entities("weather", multiple=False),
+            vol.Optional(OPT_OUTDOOR): sel.EntitySelector(
+                sel.EntitySelectorConfig(domain="sensor", device_class="temperature")
+            ),
             vol.Optional(OPT_STATUS): _entities(
                 "alarm_control_panel",
                 "binary_sensor",
@@ -134,21 +156,18 @@ class NamaiTvOptionsFlow(OptionsFlow):
         }
         return self._step("home", schema, user_input)
 
-    async def async_step_watch(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if (users := await async_users(self.hass)) is None:
-            return self.async_abort(reason="no_jellyfin")
-        chosen = self.config_entry.options.get(OPT_JELLYFIN_USER)
+    async def async_step_pip(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        chosen = self.config_entry.options.get(OPT_PIP_CAMERA)
+        if user_input is not None and user_input.pop("learn", False):
+            if user_input.get(OPT_PIP_CAMERA):
+                self.config_entry.runtime_data.async_notify({"learn": True})
         schema = {
-            vol.Optional(OPT_JELLYFIN_USER): sel.SelectSelector(
-                sel.SelectSelectorConfig(
-                    options=[sel.SelectOptionDict(value=k, label=v) for k, v in users.items()],
-                    mode=sel.SelectSelectorMode.DROPDOWN,
-                )
-            )
+            vol.Optional(OPT_PIP_CAMERA): _entities("camera", multiple=False),
+            vol.Optional(OPT_PIP_CORNER, default=CORNERS[0]): _choice(CORNERS, "corner"),
+            vol.Optional(OPT_PIP_SIZE, default=SIZES[0]): _choice(SIZES, "size"),
+            vol.Optional("learn", default=not chosen): sel.BooleanSelector(),
         }
-        return self._step(
-            "watch", schema, user_input, drop=None if chosen in users else OPT_JELLYFIN_USER
-        )
+        return self._step("pip", schema, user_input)
 
     async def async_step_look(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         users = [
@@ -161,14 +180,8 @@ class NamaiTvOptionsFlow(OptionsFlow):
         known = any(u["value"] == chosen for u in users)
         schema = {
             vol.Optional(OPT_ACCENT, default=DEFAULT_ACCENT): sel.ColorRGBSelector(),
-            vol.Optional(OPT_BACKGROUND, default=BACKGROUNDS[0]): sel.SelectSelector(
-                sel.SelectSelectorConfig(
-                    options=BACKGROUNDS,
-                    mode=sel.SelectSelectorMode.DROPDOWN,
-                    translation_key="background",
-                )
-            ),
-            vol.Optional(OPT_ROWS, default=ROWS): sel.SelectSelector(
+            vol.Optional(OPT_BACKGROUND, default=BACKGROUNDS[0]): _choice(BACKGROUNDS, "background"),
+            vol.Optional(OPT_ROWS, default=ROWS): _OrderedSelect(
                 sel.SelectSelectorConfig(
                     options=ROWS,
                     multiple=True,

@@ -37,7 +37,6 @@ from .hub import TvHub
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 _ID = re.compile(r"^[0-9a-f]{16,64}$")
 _CODE = re.compile(r"^[0-9]{6}$")
-_ITEM = re.compile(r"^[0-9a-f]{32}$")
 _PACKAGE = re.compile(r"^[A-Za-z0-9_.]{1,200}$")
 _PROXY_HEADERS = ("X-Forwarded-For", "Forwarded", "Tailscale-Funnel-Request")
 
@@ -60,8 +59,7 @@ def async_register(hass: HomeAssistant) -> dict[str, Any]:
             CameraView,
             SessionView,
             NoticesView,
-            WatchView,
-            PosterView,
+            WeatherView,
             PhotoView,
         ):
             hass.http.register_view(view())
@@ -156,10 +154,6 @@ class LiveView(_View):
             rev = int(request.query.get("rev", "0"))
         except ValueError:
             rev = 0
-        if rev == 0:
-            # The home screen was just opened, maybe after watching something.
-            hub.watch.expire()
-        hub.async_refresh_watch()
         if not await hub.async_wait(rev, LIVE_TIMEOUT):
             return web.Response(status=HTTPStatus.NO_CONTENT)
         return self.json(hub.snapshot())
@@ -249,37 +243,19 @@ class NoticesView(_View):
             after = None
         items = await hub.async_notices(after, LIVE_TIMEOUT)
         last = items[-1]["id"] if items else hub.last_notice if after is None else after
-        return self.json({"last": last, "items": items})
+        return self.json({"last": last, "items": items, "pip": hub.pip})
 
 
-class WatchView(_View):
-    """The TV opens Jellyfin itself; this presses play there."""
+class WeatherView(_View):
+    url = "/api/namai_tv/weather"
+    name = "api:namai_tv:weather"
 
-    url = "/api/namai_tv/watch"
-    name = "api:namai_tv:watch"
-
-    async def post(self, request: web.Request) -> web.Response:
+    async def get(self, request: web.Request) -> web.Response:
         if (hub := _hub(request)) is None:
             return self.json({}, HTTPStatus.UNAUTHORIZED)
-        try:
-            item_id = str((await request.json())["id"])
-        except (ValueError, KeyError, TypeError):
-            return self.json({}, HTTPStatus.BAD_REQUEST)
-        done = await hub.watch.async_play(item_id, request.remote or "")
-        return self.json({}, HTTPStatus.OK if done else HTTPStatus.NOT_FOUND)
-
-
-class PosterView(_View):
-    url = "/api/namai_tv/poster/{item_id}"
-    name = "api:namai_tv:poster"
-
-    async def get(self, request: web.Request, item_id: str) -> web.Response:
-        if (hub := _hub(request)) is None:
-            return self.json({}, HTTPStatus.UNAUTHORIZED)
-        image = await hub.watch.async_image(item_id) if _ITEM.match(item_id) else None
-        if image is None:
+        if (weather := await hub.async_weather()) is None:
             return self.json({}, HTTPStatus.NOT_FOUND)
-        return web.Response(body=image[0], content_type=image[1])
+        return self.json(weather)
 
 
 class PhotoView(_View):

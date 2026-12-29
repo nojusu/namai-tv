@@ -39,7 +39,6 @@ import java.util.Set;
 public class HomeActivity extends Activity {
     private static final long CAMERA_EVERY_MS = 10000;
     private static final long PHOTO_EVERY_MS = 10 * 60000;
-    private static final String JELLYFIN = "org.jellyfin.androidtv";
 
     /** A titled row of tiles. It is rebuilt only when its list changes, so focus stays put. */
     private final class Row {
@@ -58,6 +57,7 @@ public class HomeActivity extends Activity {
                 t.setText(title);
                 t.setPadding(dp(48), dp(8), 0, 0);
                 box.addView(t);
+                loose.add(t);
             }
             scroll = new HorizontalScrollView(HomeActivity.this);
             scroll.setHorizontalScrollBarEnabled(false);
@@ -98,13 +98,16 @@ public class HomeActivity extends Activity {
     private LinearLayout page;
     private LinearLayout chips;
     private LinearLayout weather;
+    private Tile weatherTile;
     private TextView offline;
     private Live live;
     private Cameras cameras;
     private Photos photos;
     private ImageView photo;
     private volatile long photoAt;
-    private final Map<String, Bitmap> posters = new HashMap<>();
+    private SkyView sky;
+    /** Texts without a card under them. */
+    private final List<TextView> loose = new ArrayList<>();
     private volatile JSONObject data = new JSONObject();
     private String order = "";
     private Map<String, Apps.App> installed = new HashMap<>();
@@ -124,6 +127,9 @@ public class HomeActivity extends Activity {
 
     private void build() {
         root = new FrameLayout(this);
+        sky = new SkyView(this);
+        sky.setVisibility(View.GONE);
+        root.addView(sky, new FrameLayout.LayoutParams(-1, -1));
         photo = new ImageView(this);
         photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
         photo.setAlpha(0f);
@@ -156,6 +162,8 @@ public class HomeActivity extends Activity {
         day.setPadding(dp(3), dp(4), 0, 0);
         time.addView(day);
         header.addView(time);
+        loose.add(clock);
+        loose.add(day);
 
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
@@ -165,8 +173,18 @@ public class HomeActivity extends Activity {
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setClipChildren(false);
-        top.addView(weather, -2, dp(44));
-        top.addView(corner("apps", R.string.all_apps, new Intent(this, AppsActivity.class)), cornerParams(22));
+        weather.setPadding(dp(18), 0, dp(18), 0);
+        weatherTile = new Tile(this, 22);
+        weatherTile.addView(weather, new FrameLayout.LayoutParams(-2, -1));
+        weatherTile.setVisibility(View.GONE);
+        weatherTile.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(HomeActivity.this, WeatherActivity.class));
+            }
+        });
+        top.addView(weatherTile, -2, dp(44));
+        top.addView(corner("apps", R.string.all_apps, new Intent(this, AppsActivity.class)), cornerParams(12));
         top.addView(corner("cog-outline", R.string.settings, new Intent(Settings.ACTION_SETTINGS)), cornerParams(10));
         right.setClipChildren(false);
         header.setClipChildren(false);
@@ -190,7 +208,6 @@ public class HomeActivity extends Activity {
         root.addView(offline, op);
 
         rows.put("apps", new Row(0, 90));
-        rows.put("watch", new Row(R.string.watch, 135));
         rows.put("scenes", new Row(R.string.scenes, 58));
         rows.put("lights", new Row(R.string.lights, 72));
         rows.put("cameras", new Row(R.string.cameras, 135));
@@ -311,7 +328,6 @@ public class HomeActivity extends Activity {
         showWeather(data.optJSONObject("weather"));
         showStatus(list("status"));
         showApps();
-        showWatch(list("watch"));
         showScenes(list("scenes"));
         showLights(list("lights"));
         showCameras(list("cameras"));
@@ -321,13 +337,18 @@ public class HomeActivity extends Activity {
     private void showBackground() {
         String kind = data.optString("background");
         JSONObject w = data.optJSONObject("weather");
-        String condition = w == null ? "" : w.optString("condition");
         String phase = data.optString("phase", "night");
         boolean sky = kind.equals("weather");
-        String wanted = sky ? phase + "/" + condition : "color/" + Ui.accent;
-        if (!wanted.equals(root.getTag())) {
-            root.setTag(wanted);
-            root.setBackground(sky ? Ui.grain(this, new Sky(this, phase, condition)) : Ui.background(this));
+        this.sky.setVisibility(sky ? View.VISIBLE : View.GONE);
+        if (sky) this.sky.show(phase, w);
+        if (!Integer.valueOf(Ui.accent).equals(root.getTag())) {
+            root.setTag(Ui.accent);
+            root.setBackground(Ui.background(this));
+        }
+        boolean plain = !sky && !kind.equals("photo");
+        for (TextView t : loose) {
+            t.setTextColor(!plain ? 0xFFFFFFFF : t == loose.get(0) ? Ui.TEXT : Ui.MUTED);
+            t.setShadowLayer(plain ? 0 : dp(5), 0, plain ? 0 : dp(1), 0xA0000000);
         }
         if (!kind.equals("photo") && photo.getDrawable() != null) {
             photo.animate().cancel();
@@ -371,22 +392,24 @@ public class HomeActivity extends Activity {
 
     private void showWeather(JSONObject w) {
         weather.removeAllViews();
+        weatherTile.setVisibility(w == null ? View.GONE : View.VISIBLE);
         if (w == null) return;
+        weatherTile.setContentDescription(w.optString("text") + ", " + w.optString("temperature"));
         TextView text = Ui.text(this, 14, Ui.MUTED, false);
         text.setText(w.optString("text"));
         text.setPadding(0, 0, dp(14), 0);
         weather.addView(text);
         weather.addView(Ui.icon(this, weatherIcon(w.optString("condition")), "weather-cloudy", Ui.accent),
-                dp(32), dp(32));
+                dp(27), dp(27));
         if (!w.isNull("temperature")) {
-            TextView t = Ui.text(this, 32, Ui.TEXT, false);
+            TextView t = Ui.text(this, 23, Ui.TEXT, false);
             t.setText(w.optString("temperature"));
             t.setPadding(dp(10), 0, 0, 0);
             weather.addView(t);
         }
     }
 
-    private static String weatherIcon(String condition) {
+    static String weatherIcon(String condition) {
         switch (condition) {
             case "clear-night": return "weather-night";
             case "partlycloudy": return "weather-partly-cloudy";
@@ -487,143 +510,6 @@ public class HomeActivity extends Activity {
             }
         });
         return tile;
-    }
-
-    /** Films and series to go on with, from Jellyfin. */
-    private void showWatch(List<JSONObject> items) {
-        Row row = rows.get("watch");
-        boolean empty = items.isEmpty() || !installed.containsKey(JELLYFIN);
-        row.box.setVisibility(empty ? View.GONE : View.VISIBLE);
-        if (empty) {
-            row.reset("");
-            return;
-        }
-        StringBuilder wanted = new StringBuilder().append(Ui.accent);
-        for (JSONObject i : items) wanted.append(i);
-        // The first item's progress changes after every film, so the remote stays where it was.
-        String focused = null;
-        for (Map.Entry<String, View> e : row.byId.entrySet()) if (e.getValue().isFocused()) focused = e.getKey();
-        if (!row.reset(wanted.toString())) return;
-        final List<String> missing = new ArrayList<>();
-        Set<String> ids = new HashSet<>();
-        for (final JSONObject i : items) {
-            final String id = i.optString("id");
-            ids.add(id);
-            Tile tile = new Tile(this, 22);
-            ImageView image = new ImageView(this);
-            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setImageBitmap(posters.get(id));
-            tile.addView(image, new FrameLayout.LayoutParams(-1, -1));
-            View shade = new View(this);
-            shade.setBackground(new android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[] {0x0011131C, 0xE611131C}));
-            tile.addView(shade, new FrameLayout.LayoutParams(-1, dp(90), Gravity.BOTTOM));
-
-            LinearLayout words = new LinearLayout(this);
-            words.setOrientation(LinearLayout.VERTICAL);
-            words.setPadding(dp(14), 0, dp(14), dp(12));
-            TextView title = Ui.text(this, 14, Ui.TEXT, true);
-            title.setText(i.optString("title"));
-            words.addView(title);
-            double progress = i.optDouble("progress", 0);
-            StringBuilder more = new StringBuilder();
-            if (!i.isNull("season") && !i.isNull("episode")) {
-                more.append('S').append(i.optInt("season")).append(" E").append(i.optInt("episode")).append("  ·  ");
-            }
-            more.append(progress > 0 ? getString(R.string.minutes_left, i.optInt("minutes"))
-                    : getString(R.string.next_episode));
-            TextView under = Ui.text(this, 12, Ui.MUTED, false);
-            under.setPadding(0, dp(4), 0, 0);
-            under.setText(more);
-            words.addView(under);
-            if (progress > 0) {
-                LinearLayout bar = new LinearLayout(this);
-                bar.setBackground(Ui.round(0x40FFFFFF, dp(2)));
-                View done = new View(this);
-                done.setBackground(Ui.round(Ui.accent, dp(2)));
-                float part = (float) Math.max(.03, Math.min(1, progress));
-                bar.addView(done, new LinearLayout.LayoutParams(0, -1, part));
-                bar.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1 - part));
-                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(3));
-                bp.topMargin = dp(8);
-                words.addView(bar, bp);
-            }
-            tile.addView(words, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-            tile.setContentDescription(i.optString("title") + ", " + more);
-            tile.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    ((Tile) v).pulse();
-                    watch(id);
-                }
-            });
-            row.add(id, tile, dp(240));
-            if (i.optBoolean("image") && !posters.containsKey(id)) missing.add(id);
-        }
-        posters.keySet().retainAll(ids);
-        if (focused != null) {
-            View again = row.byId.get(focused);
-            if (again == null) again = row.tiles.getChildAt(0);
-            again.requestFocus();
-        }
-        if (!missing.isEmpty()) loadPosters(missing);
-    }
-
-    private void loadPosters(final List<String> ids) {
-        new Thread() {
-            @Override
-            public void run() {
-                for (final String id : ids) {
-                    Bitmap b = null;
-                    try {
-                        Api.Reply r = api.get("poster/" + id, 15000, false);
-                        if (r.code == 200) b = BitmapFactory.decodeByteArray(r.body, 0, r.body.length);
-                    } catch (IOException ignored) {
-                        // The title is enough.
-                    }
-                    final Bitmap picture = b;
-                    if (picture == null) continue;
-                    ui.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            View tile = rows.get("watch").byId.get(id);
-                            if (tile == null) return;
-                            posters.put(id, picture);
-                            ImageView image = (ImageView) ((ViewGroup) tile).getChildAt(0);
-                            image.setImageBitmap(picture);
-                            image.setAlpha(0f);
-                            image.animate().alpha(1f).setDuration(250).start();
-                        }
-                    });
-                }
-            }
-        }.start();
-    }
-
-    /** Opens the film's page in Jellyfin; Home Assistant then presses play there. */
-    private void watch(final String id) {
-        new Thread() {
-            @Override
-            public void run() {
-                try {
-                    api.post("watch", new JSONObject().put("id", id));
-                } catch (IOException | JSONException ignored) {
-                    // The page still opens, with its own play button.
-                }
-                ui.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (isDestroyed()) return;
-                        Apps.start(HomeActivity.this, new Intent()
-                                .setClassName(JELLYFIN, JELLYFIN + ".ui.startup.StartupActivity")
-                                .putExtra("ItemId", id.replaceFirst(
-                                        "^(.{8})(.{4})(.{4})(.{4})(.{12})$", "$1-$2-$3-$4-$5"))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                    }
-                });
-            }
-        }.start();
     }
 
     private void showScenes(List<JSONObject> items) {

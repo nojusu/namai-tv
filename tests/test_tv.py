@@ -157,106 +157,66 @@ async def test_session(hass, tv):
     assert not user.refresh_tokens
 
 
-class FakeJellyfin:
-    """Answers like Jellyfin; the app on the TV shows up only after it was opened."""
-
-    def __init__(self):
-        self.now = None
-        self.played = []
-        self.active = 0
-        self.ip = "127.0.0.1"
-        self.extra = []
-
-    def get_users(self):
-        return [{"Id": "u1", "Name": "Nojus"}]
-
-    def _get(self, path, params):
-        if path == "Users/u1/Items":
-            return {
-                "Items": [
-                    {"Id": "a" * 32, "Type": "Movie", "Name": "Filmas", "RunTimeTicks": 72_000_000_000,
-                     "BackdropImageTags": ["x"], "UserData": {"PlaybackPositionTicks": 36_000_000_000}},
-                    {"Id": "b" * 32, "Type": "Episode", "Name": "Pilot", "SeriesName": "Serialas", "SeriesId": "s1",
-                     "ParentIndexNumber": 1, "IndexNumber": 2, "ImageTags": {}, "UserData": {}},
-                ]
-            }
-        assert path == "Shows/NextUp"
-        return {"Items": [
-            {"Id": "c" * 32, "Type": "Episode", "Name": "x", "SeriesId": "s1", "SeriesName": "Serialas"},
-            {"Id": "d" * 32, "Type": "Episode", "Name": "x", "SeriesId": "s2", "SeriesName": "Kitas"},
-        ]}
-
-    def artwork(self, item, kind, width):
-        return f"http://jelly.test/{item}/{kind}"
-
-    def sessions(self, handler="", action="GET", params=None):
-        if action == "POST":
-            self.played.append((handler, params))
-            if len(self.played) > 1:  # The first command comes before the app listens.
-                self.now = {"Id": params["itemIds"]}
-            return None
-        self.active += 1
-        return [
-            {"Id": "other", "Client": "Jellyfin Android TV", "RemoteEndPoint": "192.168.0.62"},
-            {"Id": "tv", "Client": "Jellyfin Android TV", "RemoteEndPoint": self.ip,
-             "LastActivityDate": str(self.active), "NowPlayingItem": self.now},
-            *self.extra,
-        ]
-
-
-@pytest.fixture
-async def jelly(hass, monkeypatch):
-    from types import SimpleNamespace
-
-    from custom_components.namai_tv import watch
-
-    fake = FakeJellyfin()
-    coordinator = SimpleNamespace(user_id="u1", api_client=SimpleNamespace(jellyfin=fake))
-    monkeypatch.setattr(watch, "_coordinator", lambda hass: coordinator)
-    real = asyncio.sleep
-    monkeypatch.setattr(watch.asyncio, "sleep", lambda s: real(0))
-    return fake
-
-
-async def test_watch(hass, jelly, tv, aioclient_mock):
-    client, entry = tv
-    snap = await (await client.get("/api/namai_tv/live?rev=0", headers=AUTH)).json()
-    for _ in range(3):
-        if snap["watch"]:
-            break
-        snap = await (await client.get(f"/api/namai_tv/live?rev={snap['rev']}", headers=AUTH)).json()
-    film, part, following = snap["watch"]
-    assert film["title"] == "Filmas" and film["progress"] == 0.5 and film["minutes"] == 60 and film["image"]
-    assert (part["title"], part["season"], part["episode"], part["image"]) == ("Serialas", 1, 2, False)
-    assert following["title"] == "Kitas"  # The series being watched is not repeated.
-
-    aioclient_mock.get(f"http://jelly.test/{'a' * 32}/Backdrop", content=b"img", headers={"Content-Type": "image/jpeg"})
-    r = await client.get(f"/api/namai_tv/poster/{'a' * 32}", headers=AUTH)
-    assert r.status == 200 and await r.read() == b"img"
-    assert (await client.get(f"/api/namai_tv/poster/{'e' * 32}", headers=AUTH)).status == 404
-    assert (await client.get(f"/api/namai_tv/poster/{'a' * 32}")).status == 401
-
-    assert (await client.post("/api/namai_tv/watch", json={"id": "a" * 32}, headers=AUTH)).status == 200
-    await hass.async_block_till_done(wait_background_tasks=True)
-    # Only this TV is told, from where it was stopped, and again if it did not listen yet.
-    assert jelly.played == [("/tv/Playing", {"playCommand": "PlayNow", "itemIds": "a" * 32,
-                                             "startPositionTicks": 36_000_000_000})] * 2
-    assert (await client.post("/api/namai_tv/watch", json={"id": "e" * 32}, headers=AUTH)).status == 404
-
-    await _options(hass, entry, "watch", {"jellyfin_user": "u1"})
-
-
-async def test_watch_unknown_tv(hass, jelly, tv, monkeypatch):
-    """Nothing is played if the TV cannot be told apart from others."""
-    from custom_components.namai_tv import watch
+async def test_weather(hass, tv):
+    from homeassistant.core import SupportsResponse
 
     client, entry = tv
-    monkeypatch.setattr(watch, "_START_TIMEOUT", 0.2)
-    await entry.runtime_data.watch.async_refresh()
-    jelly.extra = [{"Id": "x", "Client": "Jellyfin Android TV", "RemoteEndPoint": jelly.ip}]
-    await client.post("/api/namai_tv/watch", json={"id": "a" * 32}, headers=AUTH)
-    await hass.async_block_till_done(wait_background_tasks=True)
-    assert jelly.played == []
+    url = "/api/namai_tv/weather"
+    assert (await client.get(url)).status == 401
+    assert (await client.get(url, headers=AUTH)).status == 404
+    hass.states.async_set("weather.home", "rainy", {
+        "temperature": -0.3, "wind_speed": 6, "wind_speed_unit": "m/s", "humidity": 91, "wind_bearing": 200,
+        "pressure": 1012.4, "pressure_unit": "hPa", "precipitation_unit": "mm"})
+    hass.states.async_set("sensor.out", "3.24", {"device_class": "temperature"})
+    await _options(hass, entry, "home", {"weather": "weather.home", "outdoor": "sensor.out"})
+    # Without forecasts the current weather still comes.
+    now = await (await client.get(url, headers=AUTH)).json()
+    assert now["hourly"] == now["daily"] == [] and now["outdoor"] == now["temperature"] == "3.2°"
+    assert now["forecast"] == "0°" and now["wind"] == 1 and now["wind_speed"] == "6 m/s"
+
+    def forecast(call):
+        days = [{"datetime": f"2099-01-0{n}T12:00:00+00:00", "condition": "snowy", "temperature": n, "templow": -n,
+                 "precipitation": 1.25, "wind_speed": 3} for n in range(1, 10)]
+        old = {"datetime": "2020-01-01T00:00:00+00:00", "temperature": 1}
+        return {"weather.home": {"forecast": days if call.data["type"] == "daily" else [old, *days]}}
+
+    hass.services.async_register("weather", "get_forecasts", forecast, supports_response=SupportsResponse.ONLY)
+    got = await (await client.get(url, headers=AUTH)).json()
+    assert len(got["daily"]) == 7 and len(got["hourly"]) == 9
+    assert got["daily"][1] == {"at": 4070952000000 + 86400000, "condition": "snowy", "temperature": "2°", "low": "-2°",
+                               "rain": "1.2 mm", "chance": None, "wind": "3 m/s"}
+    hass.states.async_set("sensor.out", "unavailable")
+    assert entry.runtime_data.snapshot()["weather"]["temperature"] == "0°"
+
+
+async def test_camera_button(hass, tv):
+    client, entry = tv
+    url = "/api/namai_tv/notices"
+    first = await (await client.get(url, headers=AUTH)).json()
+    assert first["pip"] is None
+    wait = asyncio.create_task(client.get(f"{url}?after={first['last']}", headers=AUTH))
+    await asyncio.sleep(0.1)
+    hass.states.async_set("camera.a", "idle", {"friendly_name": "Kiemas - Vartai"})
+    await _options(hass, entry, "pip", {"pip_camera": "camera.a", "pip_corner": "top_left", "learn": True})
+    got = await (await asyncio.wait_for(wait, 2)).json()
+    assert got["items"][0]["learn"] is True and "learn" not in entry.options
+    got = await (await client.get(url, headers=AUTH)).json()
+    assert got["pip"] == {"camera": "camera.a", "name": "Vartai", "corner": "top_left", "size": "medium"}
+    assert (await client.get("/api/namai_tv/camera/camera.a", headers=AUTH)).status == 502  # Allowed, but not real.
+    # New settings reach the TV without waiting for a message.
+    wait = asyncio.create_task(client.get(f"{url}?after={got['last']}", headers=AUTH))
+    await asyncio.sleep(0.1)
+    await _options(hass, entry, "pip", {"learn": False})
+    got = await (await asyncio.wait_for(wait, 2)).json()
+    assert got["pip"] is None and got["items"] == []
+
+
+async def test_apps_can_be_dragged(hass, tv):
+    _, entry = tv
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "apps"})
+    selector = next(iter(r["data_schema"].schema.values()))
+    assert selector.serialize()["selector"]["select"]["reorder"] is True
 
 
 async def test_notices(hass, tv, monkeypatch):
@@ -317,8 +277,8 @@ async def test_migration(hass):
 
     assert await async_setup_component(hass, "http", {})
     entry = MockConfigEntry(
-        domain="namai_tv", version=1, minor_version=1, data={"device_id": "x", "secret_hash": "y"},
-        options={"rows": ["scenes", "apps", "cameras"]})
+        domain="namai_tv", version=1, minor_version=2, data={"device_id": "x", "secret_hash": "y"},
+        options={"rows": ["scenes", "apps", "watch", "cameras"], "jellyfin_user": "u"})
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
-    assert entry.options["rows"] == ["scenes", "apps", "watch", "cameras"] and entry.minor_version == 2
+    assert entry.options == {"rows": ["scenes", "apps", "cameras"]} and entry.minor_version == 3

@@ -1,9 +1,9 @@
 # Namai TV
 
-Paprastas Android TV / Google TV pradžios ekranas, kuris nustatomas iš Home Assistant: programos, Jellyfin „Tęsti žiūrėjimą“, scenos, šviesos, kameros, orai ir namų būsena.
+Paprastas Android TV / Google TV pradžios ekranas, kuris nustatomas iš Home Assistant: programos, scenos, šviesos, kameros, orai ir namų būsena.
 
 - `custom_components/namai_tv` – Home Assistant integracija (susiejimas kodu, nustatymų langas, vietinis API)
-- `android` – TV programa (Java, be papildomų bibliotekų, ~175 KB)
+- `android` – TV programa (Java, be papildomų bibliotekų, ~230 KB)
 
 ## Diegimas
 
@@ -26,9 +26,13 @@ data:
 
 Kad pranešimai matytųsi virš kitų programų, programai reikia leidimo: `adb shell appops set lt.nojus.namai SYSTEM_ALERT_WINDOW allow`. Kai ekranas išjungtas, pranešimai praleidžiami.
 
-## Jellyfin
+## Kameros mygtukas
 
-Reikia HA Jellyfin integracijos ir oficialios Jellyfin programos televizoriuje. Paspaudus televizorius atidaro filmo langą, o HA per serverį paspaudžia „Play“ toje programoje, kurios IP adresas sutampa su televizoriaus. Jei jos atpažinti nepavyksta, lieka atidarytas filmo langas.
+*Configure → Kameros mygtukas pulte*: parink kamerą ir pulto mygtuką. Mygtukas parodo ir paslepia kamerą ekrano kampe virš bet kurios programos. Tam reikia prieinamumo (accessibility) paslaugos `lt.nojus.namai/lt.nojus.namai.KeyService`. Ji mato tik pulto mygtukus, ekrano turinio neskaito.
+
+## Orai
+
+Fonas „Paros metas ir orai“ piešiamas gyvai (`Sky.java`): saulė, tikra mėnulio fazė, debesys, lietus, sniegas, rūkas, žaibai. Paspaudus orus viršuje atsidaro išsami prognozė. Lauko temperatūrai galima parinkti savo jutiklį.
 
 ## Saugumas
 

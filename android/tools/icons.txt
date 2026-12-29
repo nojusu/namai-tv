@@ -13,3 +13,4 @@ thermostat track-light vanity-light view-dashboard-outline wall-sconce washing-m
 weather-cloudy weather-fog weather-hail weather-lightning weather-lightning-rainy weather-night weather-partly-cloudy
 weather-pouring weather-rainy weather-snowy weather-snowy-rainy weather-sunny weather-windy weather-windy-variant
 white-balance-sunny window-closed window-open
+gauge navigation umbrella-outline weather-sunset-up weather-sunset-down remote-tv cloud-outline

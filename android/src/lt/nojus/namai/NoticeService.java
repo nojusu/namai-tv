@@ -30,7 +30,7 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.util.ArrayDeque;
 
-/** Shows Home Assistant's messages over whatever app is open. */
+/** Shows Home Assistant's messages and the camera picked for the remote over whatever app is open. */
 public class NoticeService extends Service {
     private static final int TYPE_APPLICATION_OVERLAY = 2038; // API 26
     private static final int MAX_QUEUE = 5;
@@ -41,13 +41,35 @@ public class NoticeService extends Service {
     private Thread loop;
     private Thread camera;
     private FrameLayout shown;
+    private static NoticeService current;
+    private FrameLayout corner;
+    private Thread cornerCamera;
 
     static void start(Context c) {
+        start(c, false);
+    }
+
+    /** The camera and its corner as set in Home Assistant, or null. */
+    static JSONObject pip(Context c) {
+        String text = Api.prefs(c).getString("pip", "");
+        try {
+            return text.isEmpty() ? null : new JSONObject(text);
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    static void togglePip(Context c) {
+        if (current != null) current.togglePip();
+        else start(c, true);
+    }
+
+    private static void start(Context c, boolean pip) {
         if (!Api.paired(c)) return;
         try {
             // API 26, missing from the SDK this is compiled with.
             Context.class.getMethod("startForegroundService", Intent.class)
-                    .invoke(c, new Intent(c, NoticeService.class));
+                    .invoke(c, new Intent(c, NoticeService.class).putExtra("pip", pip));
         } catch (ReflectiveOperationException | RuntimeException e) {
             Log.w("NamaiTV", "Messages are off", e);
         }
@@ -63,12 +85,14 @@ public class NoticeService extends Service {
         super.onCreate();
         startForeground(1, notification());
         api = new Api(this);
+        current = this;
         loop = new Loop();
         loop.start();
     }
 
     @Override
     public int onStartCommand(Intent i, int flags, int id) {
+        if (i != null && i.getBooleanExtra("pip", false)) togglePip();
         return START_STICKY;
     }
 
@@ -78,6 +102,8 @@ public class NoticeService extends Service {
         ui.removeCallbacksAndMessages(null);
         queue.clear();
         remove();
+        closePip();
+        current = null;
         super.onDestroy();
     }
 
@@ -113,6 +139,16 @@ public class NoticeService extends Service {
                     fails = 0;
                     JSONObject answer = new JSONObject(r.text());
                     last = answer.getLong("last");
+                    String pip = answer.isNull("pip") ? "" : answer.optString("pip");
+                    if (!pip.equals(Api.prefs(NoticeService.this).getString("pip", ""))) {
+                        Api.prefs(NoticeService.this).edit().putString("pip", pip).commit();
+                        ui.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                closePip();
+                            }
+                        });
+                    }
                     final JSONArray items = answer.getJSONArray("items");
                     ui.post(new Runnable() {
                         @Override
@@ -136,12 +172,87 @@ public class NoticeService extends Service {
     private void add(JSONObject notice) {
         // Nobody sees it while the TV is off, and later it would be old news.
         if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) return;
+        if (notice.optBoolean("learn")) {
+            closePip();
+            startActivity(new Intent(this, ButtonActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
         if (!Settings.canDrawOverlays(this)) {
             Log.w("NamaiTV", "Not allowed to draw over other apps");
             return;
         }
         if (queue.size() < MAX_QUEUE) queue.add(notice);
         if (shown == null) next();
+    }
+
+    private void togglePip() {
+        if (corner != null) {
+            closePip();
+            return;
+        }
+        JSONObject pip = pip(this);
+        if (pip == null || !Settings.canDrawOverlays(this)) return;
+        String size = pip.optString("size");
+        int width = Ui.dp(this, size.equals("small") ? 240 : size.equals("large") ? 440 : 330);
+        String where = pip.optString("corner");
+        int gap = Ui.dp(this, 24);
+        final FrameLayout card = new FrameLayout(this);
+        float radius = Ui.dp(this, 18);
+        card.setBackground(Ui.round(Ui.CARD, radius));
+        Ui.clip(card, radius);
+        card.setElevation(Ui.dp(this, 10));
+        // Seen until the first picture comes.
+        card.addView(Ui.icon(this, "cctv", "cctv", Ui.MUTED),
+                new FrameLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34), Gravity.CENTER));
+        ImageView picture = new ImageView(this);
+        picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        card.addView(picture, new FrameLayout.LayoutParams(-1, -1));
+        corner = new FrameLayout(this);
+        corner.setClipChildren(false);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(width, width * 9 / 16);
+        cp.setMargins(gap, gap, gap, gap);
+        corner.addView(card, cp);
+        if (!addOverlay(corner, (where.startsWith("top") ? Gravity.TOP : Gravity.BOTTOM)
+                | (where.endsWith("left") ? Gravity.START : Gravity.END))) {
+            corner = null;
+            return;
+        }
+        card.setAlpha(0f);
+        card.setScaleX(.92f);
+        card.setScaleY(.92f);
+        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(Ui.EASE).start();
+        cornerCamera = new Camera(pip.optString("camera"), picture, 960, 150);
+        cornerCamera.start();
+    }
+
+    private void closePip() {
+        if (cornerCamera != null) cornerCamera.interrupt();
+        cornerCamera = null;
+        if (corner != null) removeOverlay(corner);
+        corner = null;
+    }
+
+    private boolean addOverlay(View v, int gravity) {
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(-2, -2, TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT);
+        p.gravity = gravity;
+        try {
+            ((WindowManager) getSystemService(WINDOW_SERVICE)).addView(v, p);
+            return true;
+        } catch (RuntimeException e) {
+            Log.w("NamaiTV", "Could not draw over other apps", e);
+            return false;
+        }
+    }
+
+    private void removeOverlay(View v) {
+        try {
+            ((WindowManager) getSystemService(WINDOW_SERVICE)).removeView(v);
+        } catch (RuntimeException ignored) {
+            // Already gone.
+        }
     }
 
     private void next() {
@@ -155,15 +266,7 @@ public class NoticeService extends Service {
         // Room for the shadow and the slide.
         cp.setMargins(gap, gap, gap, gap);
         shown.addView(card, cp);
-        WindowManager.LayoutParams p = new WindowManager.LayoutParams(-2, -2, TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                PixelFormat.TRANSLUCENT);
-        p.gravity = Gravity.TOP | Gravity.END;
-        try {
-            ((WindowManager) getSystemService(WINDOW_SERVICE)).addView(shown, p);
-        } catch (RuntimeException e) {
-            Log.w("NamaiTV", "Could not show a message", e);
+        if (!addOverlay(shown, Gravity.TOP | Gravity.END)) {
             shown = null;
             queue.clear();
             return;
@@ -189,13 +292,7 @@ public class NoticeService extends Service {
     private void remove() {
         if (camera != null) camera.interrupt();
         camera = null;
-        if (shown != null) {
-            try {
-                ((WindowManager) getSystemService(WINDOW_SERVICE)).removeView(shown);
-            } catch (RuntimeException ignored) {
-                // Already gone.
-            }
-        }
+        if (shown != null) removeOverlay(shown);
         shown = null;
     }
 
@@ -213,7 +310,7 @@ public class NoticeService extends Service {
             picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
             picture.setBackgroundColor(Ui.CARD_HIGH);
             card.addView(picture, -1, Ui.dp(this, 191));
-            camera = new Camera(cam, picture);
+            camera = new Camera(cam, picture, 720, 700);
             camera.start();
         }
 
@@ -248,12 +345,17 @@ public class NoticeService extends Service {
         return card;
     }
 
-    /** About one picture a second while the message is shown. */
+    /** New pictures while they are looked at. */
     private final class Camera extends Thread {
         private final String id;
         private final ImageView into;
 
-        Camera(String id, ImageView into) {
+        private final int width;
+        private final int pause;
+
+        Camera(String id, ImageView into, int width, int pause) {
+            this.width = width;
+            this.pause = pause;
             this.id = id;
             this.into = into;
         }
@@ -261,9 +363,19 @@ public class NoticeService extends Service {
         @Override
         public void run() {
             while (!isInterrupted()) {
+                if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) {
+                    // The TV was turned off with the camera open.
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (cornerCamera == Camera.this) closePip();
+                        }
+                    });
+                    return;
+                }
                 Bitmap b = null;
                 try {
-                    Api.Reply r = api.get("camera/" + Uri.encode(id) + "?width=720", 12000, false);
+                    Api.Reply r = api.get("camera/" + Uri.encode(id) + "?width=" + width, 12000, false);
                     if (r.code == 200) b = BitmapFactory.decodeByteArray(r.body, 0, r.body.length);
                 } catch (IOException ignored) {
                     // The previous picture stays.
@@ -278,7 +390,7 @@ public class NoticeService extends Service {
                     });
                 }
                 try {
-                    Thread.sleep(picture == null ? 2000 : 700);
+                    Thread.sleep(picture == null ? 2000 : pause);
                 } catch (InterruptedException stop) {
                     return;
                 }

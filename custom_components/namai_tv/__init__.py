@@ -54,13 +54,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: NamaiTvConfigEntry) -> bool:
-    if entry.version == 1 and entry.minor_version < 2:
-        # 0.3.0 added a row; a saved order would otherwise hide it.
-        options = dict(entry.options)
-        if (rows := options.get(OPT_ROWS)) and "watch" not in rows:
-            at = rows.index("apps") + 1 if "apps" in rows else 0
-            options[OPT_ROWS] = [*rows[:at], "watch", *rows[at:]]
-        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+    if entry.version == 1 and entry.minor_version < 3:
+        # 0.3.0 had a Jellyfin row. Left in the saved order, it would make the form invalid.
+        options = {k: v for k, v in entry.options.items() if k != "jellyfin_user"}
+        if rows := options.get(OPT_ROWS):
+            options[OPT_ROWS] = [r for r in rows if r != "watch"]
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=3)
     return entry.version == 1
 
 
@@ -79,9 +78,9 @@ async def _async_updated(hass: HomeAssistant, entry: NamaiTvConfigEntry) -> None
     """New options reach the TV right away, without a reload."""
     hub = entry.runtime_data
     await hub.async_make_photo_folder()
-    hub.watch.expire()
     hub.async_start()
     hub.async_bump()
+    hub.async_poke()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: NamaiTvConfigEntry) -> bool:

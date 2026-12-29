@@ -23,12 +23,15 @@ from homeassistant.const import (
     STATE_UNKNOWN,
 )
 from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.translation import async_translate_state
+from homeassistant.util import dt as dt_util
 
 from .const import (
     BACKGROUNDS,
+    CORNERS,
     DEFAULT_ACCENT,
     NOTICE_TTL,
     OPT_ACCENT,
@@ -38,14 +41,18 @@ from .const import (
     OPT_DASHBOARD,
     OPT_DASHBOARD_NAME,
     OPT_LIGHTS,
+    OPT_OUTDOOR,
+    OPT_PIP_CAMERA,
+    OPT_PIP_CORNER,
+    OPT_PIP_SIZE,
     OPT_ROWS,
     OPT_SCENES,
     OPT_STATUS,
     OPT_WEATHER,
     PHOTO_FOLDER,
     ROWS,
+    SIZES,
 )
-from .watch import Watch
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -55,6 +62,7 @@ _ACTIVE_OFF = {"off", "docked", "disarmed", "not_home", "idle", "closed", "locke
 
 
 _SUN = "sun.sun"
+_KMH = {"m/s": 3.6, "mph": 1.609, "kn": 1.852, "ft/s": 1.097}
 _PHOTOS = {".jpg", ".jpeg", ".png", ".webp"}
 
 
@@ -81,6 +89,17 @@ def _photo(folder: Path, last: str | None) -> tuple[str, bytes] | None:
     return None
 
 
+def _degrees(value: Any) -> str | None:
+    # "+ 0" turns -0 into 0.
+    return f"{round(float(value)) + 0}°" if isinstance(value, (int, float)) else None
+
+
+def _with_unit(value: Any, unit: str | None, digits: int = 0) -> str | None:
+    if not isinstance(value, (int, float)):
+        return None
+    return f"{round(value, digits):g} {unit or ''}".strip()
+
+
 class TvHub:
     """Builds what the TV shows and wakes waiting requests when it changes."""
 
@@ -91,7 +110,6 @@ class TvHub:
         self.rev = int(time.time() * 1000)
         self._changed = asyncio.Event()
         self._unsub = None
-        self.watch = Watch(hass, entry)
         self._phase = self._sun_phase()
         self._notices: deque[dict[str, Any]] = deque(maxlen=10)
         self.last_notice = self.rev
@@ -106,8 +124,9 @@ class TvHub:
         ids = {
             i for key in (OPT_SCENES, OPT_LIGHTS, OPT_CAMERAS, OPT_STATUS) for i in self._ids(key)
         }
-        if weather := self.entry.options.get(OPT_WEATHER):
-            ids.add(weather)
+        for key in (OPT_WEATHER, OPT_OUTDOOR):
+            if entity_id := self.entry.options.get(key):
+                ids.add(entity_id)
         if self.background == "weather":
             ids.add(_SUN)
         return ids
@@ -184,24 +203,31 @@ class TvHub:
         return found[1]
 
     @callback
-    def async_refresh_watch(self) -> None:
-        """Look for changes in Jellyfin without keeping the TV waiting."""
-        if "watch" in self._rows:
-            self.entry.async_create_background_task(
-                self.hass, self._async_refresh_watch(), "namai_tv watch"
-            )
-
-    async def _async_refresh_watch(self) -> None:
-        if await self.watch.async_refresh():
-            self.async_bump()
-
-    @callback
     def async_notify(self, notice: dict[str, Any]) -> None:
         """Show a message over whatever the TV is playing."""
         self.last_notice = max(self.last_notice + 1, int(time.time() * 1000))
         self._notices.append({**notice, "id": self.last_notice, "at": time.monotonic()})
+        self.async_poke()
+
+    @callback
+    def async_poke(self) -> None:
+        """Answer the waiting message request, which also carries the camera button's settings."""
         self._noticed.set()
         self._noticed = asyncio.Event()
+
+    @property
+    def pip(self) -> dict[str, Any] | None:
+        """The camera a button on the remote opens in a corner."""
+        options = self.entry.options
+        if not (camera := options.get(OPT_PIP_CAMERA)):
+            return None
+        state = self.hass.states.get(camera)
+        return {
+            "camera": camera,
+            "name": self._name(state) if state else camera,
+            "corner": options.get(OPT_PIP_CORNER) or CORNERS[0],
+            "size": options.get(OPT_PIP_SIZE) or SIZES[0],
+        }
 
     async def async_notices(self, after: int | None, timeout: float) -> list[dict[str, Any]]:
         """Messages newer than after. A TV that just connected gets no old ones."""
@@ -219,11 +245,15 @@ class TvHub:
         return [{k: v for k, v in n.items() if k != "at"} for n in found]
 
     def may_see_camera(self, entity_id: str) -> bool:
-        """Cameras picked in the options, or sent with a recent message."""
+        """Cameras picked in the options or sent with a recent message."""
         now = time.monotonic()
-        return entity_id in self._ids(OPT_CAMERAS) or any(
-            n["camera"] == entity_id and now - n["at"] < NOTICE_TTL + n["duration"]
-            for n in self._notices
+        return (
+            entity_id in self._ids(OPT_CAMERAS)
+            or entity_id == self.entry.options.get(OPT_PIP_CAMERA)
+            or any(
+                n.get("camera") == entity_id and now - n["at"] < NOTICE_TTL + n["duration"]
+                for n in self._notices
+            )
         )
 
     @property
@@ -288,15 +318,93 @@ class TvHub:
             items.append(item)
         return items
 
+    def _outdoor(self) -> str | None:
+        """The owner's own thermometer."""
+        entity_id = self.entry.options.get(OPT_OUTDOOR)
+        if not entity_id or (state := self.hass.states.get(entity_id)) is None:
+            return None
+        try:
+            return f"{round(float(state.state), 1):g}°"
+        except ValueError:
+            return None
+
     def _weather(self) -> dict[str, Any] | None:
         entity_id = self.entry.options.get(OPT_WEATHER)
         if not entity_id or (state := self.hass.states.get(entity_id)) is None:
             return None
-        temperature = state.attributes.get(ATTR_TEMPERATURE)
+        temperature = _degrees(state.attributes.get(ATTR_TEMPERATURE))
+        speed = state.attributes.get("wind_speed") or 0
+        speed *= _KMH.get(state.attributes.get("wind_speed_unit"), 1)
+        sun = self.hass.states.get(_SUN)
         return {
             "condition": state.state,
             "text": self._text(state),
-            "temperature": None if temperature is None else f"{round(float(temperature))}°",
+            "temperature": self._outdoor() or temperature,
+            "forecast": temperature,
+            "wind": 0 if speed < 18 else 1 if speed < 36 else 2,
+            "azimuth": round(sun.attributes.get("azimuth", 180)) if sun else 180,
+        }
+
+    async def async_weather(self) -> dict[str, Any] | None:
+        """Today in detail and the coming days."""
+        if (now := self._weather()) is None:
+            return None
+        entity_id = self.entry.options[OPT_WEATHER]
+        state = self.hass.states.get(entity_id)
+        a = state.attributes
+
+        async def forecast(kind: str) -> list[dict[str, Any]]:
+            try:
+                async with asyncio.timeout(10):
+                    answer = await self.hass.services.async_call(
+                        "weather",
+                        "get_forecasts",
+                        {"entity_id": entity_id, "type": kind},
+                        blocking=True,
+                        return_response=True,
+                    )
+                return answer[entity_id]["forecast"] or []
+            except (HomeAssistantError, KeyError, TypeError, TimeoutError):
+                return []  # This weather service has no such forecast.
+
+        def moment(value: Any) -> int | None:
+            parsed = dt_util.parse_datetime(str(value)) if value else None
+            return int(dt_util.as_utc(parsed).timestamp() * 1000) if parsed else None
+
+        def part(item: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "at": moment(item.get("datetime")),
+                "condition": item.get("condition") or "",
+                "temperature": _degrees(item.get("temperature")),
+                "low": _degrees(item.get("templow")),
+                "rain": _with_unit(item.get("precipitation"), a.get("precipitation_unit"), 1)
+                if item.get("precipitation")
+                else None,
+                "chance": item.get("precipitation_probability"),
+                "wind": _with_unit(item.get("wind_speed"), a.get("wind_speed_unit")),
+            }
+
+        hourly, daily = await asyncio.gather(forecast("hourly"), forecast("daily"))
+        start = dt_util.utcnow().timestamp() * 1000 - 3_600_000
+        sun = self.hass.states.get(_SUN)
+        return {
+            **now,
+            "outdoor": self._outdoor(),
+            "phase": self._sun_phase(),
+            "feels": _degrees(a.get("apparent_temperature")),
+            "humidity": _with_unit(a.get("humidity"), "%"),
+            "wind_speed": _with_unit(a.get("wind_speed"), a.get("wind_speed_unit")),
+            "gust": _with_unit(a.get("wind_gust_speed"), a.get("wind_speed_unit")),
+            "bearing": a.get("wind_bearing")
+            if isinstance(a.get("wind_bearing"), (int, float))
+            else None,
+            "pressure": _with_unit(a.get("pressure"), a.get("pressure_unit")),
+            "clouds": _with_unit(a.get("cloud_coverage"), "%"),
+            "uv": None if a.get("uv_index") is None else f"{round(a['uv_index'], 1):g}",
+            "sunrise": moment(sun.attributes.get("next_rising")) if sun else None,
+            "sunset": moment(sun.attributes.get("next_setting")) if sun else None,
+            "hourly": [h for h in map(part, hourly) if h["at"] and h["at"] > start][:24],
+            "daily": [d for d in map(part, daily) if d["at"]][:7],
         }
 
     def snapshot(self) -> dict[str, Any]:
@@ -308,7 +416,6 @@ class TvHub:
             "rows": self._rows,
             "background": self.background,
             "phase": self._sun_phase(),
-            "watch": self.watch.items,
             "apps": self._ids(OPT_APPS),
             "weather": self._weather(),
             "status": self._items(OPT_STATUS, text=True),

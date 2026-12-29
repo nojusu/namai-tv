@@ -23,17 +23,21 @@ OPT_DASHBOARD = "dashboard"
 OPT_DASHBOARD_NAME = "dashboard_name"
 OPT_DASHBOARD_USER = "dashboard_user"
 OPT_BACKGROUND = "background"
-OPT_JELLYFIN_USER = "jellyfin_user"
+OPT_OUTDOOR = "outdoor"
+OPT_PIP_CAMERA = "pip_camera"
+OPT_PIP_CORNER = "pip_corner"
+OPT_PIP_SIZE = "pip_size"
 
-ROWS = ["apps", "watch", "scenes", "lights", "cameras"]
+ROWS = ["apps", "scenes", "lights", "cameras"]
 BACKGROUNDS = ["color", "weather", "photo"]
+CORNERS = ["bottom_right", "top_right", "bottom_left", "top_left"]
+SIZES = ["medium", "small", "large"]
 DEFAULT_ACCENT = [93, 213, 251]
 
 PAIR_TTL = 600
 PAIR_MAX = 5
 LIVE_TIMEOUT = 25
 NOTICE_TTL = 60
-WATCH_EVERY = 30
 
 PHOTO_FOLDER = "namai_tv"
 SERVICE_SHOW = "show_notification"

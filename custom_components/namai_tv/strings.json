@@ -23,7 +23,7 @@
         "menu_options": {
           "apps": "Apps",
           "home": "Home",
-          "watch": "Continue watching",
+          "pip": "Camera button on the remote",
           "look": "Look and dashboard"
         }
       },
@@ -33,29 +33,35 @@
           "apps": "Apps on the home screen"
         },
         "data_description": {
-          "apps": "Shown in the order you pick them. Empty shows all."
+          "apps": "Drag to change the order. Empty shows all."
         }
       },
       "home": {
         "title": "Home",
         "data": {
           "weather": "Weather",
+          "outdoor": "Outdoor temperature",
           "status": "Home status",
           "scenes": "Scenes and scripts",
           "lights": "Lights and switches",
           "cameras": "Cameras"
         },
         "data_description": {
-          "status": "Shown at the top: people, alarm, vacuum, temperature."
+          "status": "Shown at the top: people, alarm, vacuum, temperature.",
+          "outdoor": "Your own thermometer. Shown instead of the forecast's temperature."
         }
       },
-      "watch": {
-        "title": "Continue watching",
+      "pip": {
+        "title": "Camera button on the remote",
+        "description": "A button on the remote shows a camera in a corner over any app. Pressing it again hides it.",
         "data": {
-          "jellyfin_user": "Jellyfin user"
+          "pip_camera": "Camera",
+          "pip_corner": "Corner",
+          "pip_size": "Size",
+          "learn": "Pick the button on the remote"
         },
         "data_description": {
-          "jellyfin_user": "Whose films and series to show. Pick the user signed in to Jellyfin on this TV. Empty uses the one Home Assistant signs in with."
+          "learn": "The TV has to be on. After saving, it opens a window: press the button you want."
         }
       },
       "look": {
@@ -69,22 +75,18 @@
           "background": "Background"
         },
         "data_description": {
-          "rows": "Shown in the order you pick them.",
+          "rows": "Drag to change the order.",
           "dashboard": "For example /lovelace/tv. Opens from its own button. Empty hides it.",
           "dashboard_user": "The TV signs in to the dashboard by itself, without a password. Only users without administrator rights are listed: create one in Settings → People.",
           "background": "For photos, upload pictures in Media → My media → namai_tv."
         }
       }
-    },
-    "abort": {
-      "no_jellyfin": "Add the Jellyfin integration to Home Assistant first."
     }
   },
   "selector": {
     "rows": {
       "options": {
         "apps": "Apps",
-        "watch": "Continue watching",
         "scenes": "Scenes",
         "lights": "Lights",
         "cameras": "Cameras"
@@ -95,6 +97,21 @@
         "color": "Color",
         "weather": "Time of day and weather",
         "photo": "My photos"
+      }
+    },
+    "corner": {
+      "options": {
+        "bottom_right": "Bottom right",
+        "top_right": "Top right",
+        "bottom_left": "Bottom left",
+        "top_left": "Top left"
+      }
+    },
+    "size": {
+      "options": {
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large"
       }
     }
   },
