@@ -14,4 +14,7 @@
     <string name="pair_wait">Laukiu Home Assistant…</string>
     <string name="pair_none">Šiuo adresu Namai TV nepasiekiu. Ar integracija įdiegta ir jos langas atidarytas?</string>
     <string name="failed">Nepavyko</string>
+    <string name="watch">Tęsti žiūrėjimą</string>
+    <string name="minutes_left">liko %1$d min.</string>
+    <string name="next_episode">kita serija</string>
 </resources>

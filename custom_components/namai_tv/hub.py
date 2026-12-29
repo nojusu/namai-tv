@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
+from io import BytesIO
+import logging
+from pathlib import Path
+import random
 import re
 import time
 from typing import Any
@@ -23,9 +28,12 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.translation import async_translate_state
 
 from .const import (
+    BACKGROUNDS,
     DEFAULT_ACCENT,
+    NOTICE_TTL,
     OPT_ACCENT,
     OPT_APPS,
+    OPT_BACKGROUND,
     OPT_CAMERAS,
     OPT_DASHBOARD,
     OPT_DASHBOARD_NAME,
@@ -34,12 +42,43 @@ from .const import (
     OPT_SCENES,
     OPT_STATUS,
     OPT_WEATHER,
+    PHOTO_FOLDER,
     ROWS,
 )
+from .watch import Watch
+
+_LOGGER = logging.getLogger(__name__)
 
 # "Svetainė - Filmų vakaras" is shown on the TV as "Filmų vakaras".
 _PREFIX = re.compile(r"^.+?\s[-–—]\s+(?=\S)")
 _ACTIVE_OFF = {"off", "docked", "disarmed", "not_home", "idle", "closed", "locked", "standby"}
+
+
+_SUN = "sun.sun"
+_PHOTOS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def _photo(folder: Path, last: str | None) -> tuple[str, bytes] | None:
+    """A random photo, made to fill the TV."""
+    from PIL import Image, ImageOps  # noqa: PLC0415  (only loaded when photos are used)
+
+    if not folder.is_dir():
+        return None
+    names = [p.name for p in folder.iterdir() if p.suffix.lower() in _PHOTOS and p.is_file()]
+    if len(names) > 1 and last in names:
+        names.remove(last)
+    random.shuffle(names)
+    for name in names[:5]:
+        try:
+            with Image.open(folder / name) as source:
+                source.draft("RGB", (1920, 1080))
+                image = ImageOps.exif_transpose(source).convert("RGB")
+            out = BytesIO()
+            ImageOps.fit(image, (1920, 1080)).save(out, "JPEG", quality=88)
+            return name, out.getvalue()
+        except (OSError, ValueError, Image.DecompressionBombError):
+            continue  # Not a picture after all.
+    return None
 
 
 class TvHub:
@@ -52,6 +91,12 @@ class TvHub:
         self.rev = int(time.time() * 1000)
         self._changed = asyncio.Event()
         self._unsub = None
+        self.watch = Watch(hass, entry)
+        self._phase = self._sun_phase()
+        self._notices: deque[dict[str, Any]] = deque(maxlen=10)
+        self.last_notice = self.rev
+        self._noticed = asyncio.Event()
+        self._last_photo: str | None = None
 
     def _ids(self, key: str) -> list[str]:
         return list(self.entry.options.get(key) or [])
@@ -63,6 +108,8 @@ class TvHub:
         }
         if weather := self.entry.options.get(OPT_WEATHER):
             ids.add(weather)
+        if self.background == "weather":
+            ids.add(_SUN)
         return ids
 
     @callback
@@ -79,7 +126,12 @@ class TvHub:
             self._unsub = None
 
     @callback
-    def _on_state(self, _event: Any) -> None:
+    def _on_state(self, event: Any) -> None:
+        if event.data["entity_id"] == _SUN:
+            # It reports every few minutes; the TV only cares about the part of the day.
+            if (phase := self._sun_phase()) == self._phase:
+                return
+            self._phase = phase
         self.async_bump()
 
     @callback
@@ -87,6 +139,96 @@ class TvHub:
         self.rev += 1
         self._changed.set()
         self._changed = asyncio.Event()
+
+    @property
+    def background(self) -> str:
+        chosen = self.entry.options.get(OPT_BACKGROUND)
+        return chosen if chosen in BACKGROUNDS else BACKGROUNDS[0]
+
+    def _sun_phase(self) -> str:
+        if (sun := self.hass.states.get(_SUN)) is None:
+            return "night"
+        elevation = sun.attributes.get("elevation")
+        if elevation is None:
+            return "day" if sun.state == "above_horizon" else "night"
+        if elevation > 6:
+            return "day"
+        if elevation < -8:
+            return "night"
+        return "dawn" if sun.attributes.get("rising") else "dusk"
+
+    @property
+    def _photo_folder(self) -> Path:
+        dirs = self.hass.config.media_dirs
+        root = dirs.get("local") or next(iter(dirs.values()), self.hass.config.path("media"))
+        return Path(root) / PHOTO_FOLDER
+
+    async def async_make_photo_folder(self) -> None:
+        """So photos can be uploaded in the Media page right away."""
+        if self.background != "photo":
+            return
+        try:
+            await self.hass.async_add_executor_job(
+                lambda: self._photo_folder.mkdir(parents=True, exist_ok=True)
+            )
+        except OSError:
+            _LOGGER.warning("Could not make the photo folder %s", self._photo_folder)
+
+    async def async_photo(self) -> bytes | None:
+        found = await self.hass.async_add_executor_job(
+            _photo, self._photo_folder, self._last_photo
+        )
+        if found is None:
+            return None
+        self._last_photo = found[0]
+        return found[1]
+
+    @callback
+    def async_refresh_watch(self) -> None:
+        """Look for changes in Jellyfin without keeping the TV waiting."""
+        if "watch" in self._rows:
+            self.entry.async_create_background_task(
+                self.hass, self._async_refresh_watch(), "namai_tv watch"
+            )
+
+    async def _async_refresh_watch(self) -> None:
+        if await self.watch.async_refresh():
+            self.async_bump()
+
+    @callback
+    def async_notify(self, notice: dict[str, Any]) -> None:
+        """Show a message over whatever the TV is playing."""
+        self.last_notice = max(self.last_notice + 1, int(time.time() * 1000))
+        self._notices.append({**notice, "id": self.last_notice, "at": time.monotonic()})
+        self._noticed.set()
+        self._noticed = asyncio.Event()
+
+    async def async_notices(self, after: int | None, timeout: float) -> list[dict[str, Any]]:
+        """Messages newer than after. A TV that just connected gets no old ones."""
+        if after is None:
+            return []
+        for wait in (True, False):
+            now = time.monotonic()
+            found = [n for n in self._notices if n["id"] > after and now - n["at"] < NOTICE_TTL]
+            if found or not wait:
+                break
+            try:
+                await asyncio.wait_for(self._noticed.wait(), timeout)
+            except TimeoutError:
+                break
+        return [{k: v for k, v in n.items() if k != "at"} for n in found]
+
+    def may_see_camera(self, entity_id: str) -> bool:
+        """Cameras picked in the options, or sent with a recent message."""
+        now = time.monotonic()
+        return entity_id in self._ids(OPT_CAMERAS) or any(
+            n["camera"] == entity_id and now - n["at"] < NOTICE_TTL + n["duration"]
+            for n in self._notices
+        )
+
+    @property
+    def _rows(self) -> list[str]:
+        return [r for r in self.entry.options.get(OPT_ROWS) or ROWS if r in ROWS]
 
     async def async_wait(self, rev: int, timeout: float) -> bool:
         """Wait until there is something newer than rev."""
@@ -160,11 +302,13 @@ class TvHub:
     def snapshot(self) -> dict[str, Any]:
         """Everything the TV draws."""
         options = self.entry.options
-        rows = [r for r in options.get(OPT_ROWS) or ROWS if r in ROWS]
         return {
             "rev": self.rev,
             "accent": options.get(OPT_ACCENT) or DEFAULT_ACCENT,
-            "rows": rows,
+            "rows": self._rows,
+            "background": self.background,
+            "phase": self._sun_phase(),
+            "watch": self.watch.items,
             "apps": self._ids(OPT_APPS),
             "weather": self._weather(),
             "status": self._items(OPT_STATUS, text=True),

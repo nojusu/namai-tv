@@ -23,6 +23,7 @@
         "menu_options": {
           "apps": "Programos",
           "home": "Namai",
+          "watch": "Tęsti žiūrėjimą",
           "look": "Išvaizda ir dashboardas"
         }
       },
@@ -48,6 +49,15 @@
           "status": "Rodoma viršuje: žmonės, signalizacija, siurblys, temperatūra."
         }
       },
+      "watch": {
+        "title": "Tęsti žiūrėjimą",
+        "data": {
+          "jellyfin_user": "Jellyfin naudotojas"
+        },
+        "data_description": {
+          "jellyfin_user": "Kieno filmus ir serialus rodyti. Parink tą, kuris prisijungęs Jellyfin programoje šiame televizoriuje. Jei tuščia, imamas tas, kuriuo prisijungęs Home Assistant."
+        }
+      },
       "look": {
         "title": "Išvaizda ir dashboardas",
         "data": {
@@ -55,23 +65,68 @@
           "rows": "Eilės",
           "dashboard": "Dashboardo kelias",
           "dashboard_name": "Dashboardo mygtuko pavadinimas",
-          "dashboard_user": "Dashboardo naudotojas"
+          "dashboard_user": "Dashboardo naudotojas",
+          "background": "Fonas"
         },
         "data_description": {
           "rows": "Rodomos tokia tvarka, kokia pasirenki.",
           "dashboard": "Pvz., /lovelace/tv. Atsidaro atskiru mygtuku. Jei tuščia, mygtuko nėra.",
-          "dashboard_user": "Televizorius prie dashboardo prisijungs pats, be slaptažodžio. Rodomi tik naudotojai be administratoriaus teisių: sukurk tokį Settings → People."
+          "dashboard_user": "Televizorius prie dashboardo prisijungs pats, be slaptažodžio. Rodomi tik naudotojai be administratoriaus teisių: sukurk tokį Settings → People.",
+          "background": "Nuotraukas įkelk: Media → My media → namai_tv."
         }
       }
+    },
+    "abort": {
+      "no_jellyfin": "Pirma pridėk Jellyfin integraciją prie Home Assistant."
     }
   },
   "selector": {
     "rows": {
       "options": {
         "apps": "Programos",
+        "watch": "Tęsti žiūrėjimą",
         "scenes": "Scenos",
         "lights": "Šviesos",
         "cameras": "Kameros"
+      }
+    },
+    "background": {
+      "options": {
+        "color": "Spalva",
+        "weather": "Paros metas ir orai",
+        "photo": "Mano nuotraukos"
+      }
+    }
+  },
+  "services": {
+    "show_notification": {
+      "name": "Rodyti televizoriuje",
+      "description": "Parodo pranešimą virš to, kas rodoma televizoriuje.",
+      "fields": {
+        "message": {
+          "name": "Pranešimas",
+          "description": "Tekstas."
+        },
+        "title": {
+          "name": "Antraštė",
+          "description": "Eilutė virš teksto."
+        },
+        "icon": {
+          "name": "Ikona",
+          "description": "TV programoje esanti ikona, kitaip rodomas varpelis."
+        },
+        "camera": {
+          "name": "Kamera",
+          "description": "Kartu rodo jos vaizdą."
+        },
+        "duration": {
+          "name": "Trukmė",
+          "description": "Sekundės. Be kameros 8, su kamera 20."
+        },
+        "tv": {
+          "name": "Televizorius",
+          "description": "Jei tuščia, rodoma visuose."
+        }
       }
     }
   }

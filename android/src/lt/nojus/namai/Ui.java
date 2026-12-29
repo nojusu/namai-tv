@@ -58,6 +58,10 @@ final class Ui {
 
     /** The glow, with fine grain over it: without grain a TV shows the dark steps as bands. */
     static Drawable background(Context c) {
+        return grain(c, glow(c));
+    }
+
+    static Drawable grain(Context c, Drawable under) {
         int size = 128;
         int[] grain = new int[size * size];
         java.util.Random random = new java.util.Random(7);
@@ -67,7 +71,7 @@ final class Ui {
         BitmapDrawable noise = new BitmapDrawable(c.getResources(),
                 Bitmap.createBitmap(grain, size, size, Bitmap.Config.ARGB_8888));
         noise.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
-        return new LayerDrawable(new Drawable[] {glow(c), noise});
+        return new LayerDrawable(new Drawable[] {under, noise});
     }
 
     private static Drawable glow(Context c) {

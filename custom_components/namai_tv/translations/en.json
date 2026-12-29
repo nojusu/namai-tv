@@ -23,6 +23,7 @@
         "menu_options": {
           "apps": "Apps",
           "home": "Home",
+          "watch": "Continue watching",
           "look": "Look and dashboard"
         }
       },
@@ -48,6 +49,15 @@
           "status": "Shown at the top: people, alarm, vacuum, temperature."
         }
       },
+      "watch": {
+        "title": "Continue watching",
+        "data": {
+          "jellyfin_user": "Jellyfin user"
+        },
+        "data_description": {
+          "jellyfin_user": "Whose films and series to show. Pick the user signed in to Jellyfin on this TV. Empty uses the one Home Assistant signs in with."
+        }
+      },
       "look": {
         "title": "Look and dashboard",
         "data": {
@@ -55,23 +65,68 @@
           "rows": "Rows",
           "dashboard": "Dashboard path",
           "dashboard_name": "Dashboard button name",
-          "dashboard_user": "Dashboard user"
+          "dashboard_user": "Dashboard user",
+          "background": "Background"
         },
         "data_description": {
           "rows": "Shown in the order you pick them.",
           "dashboard": "For example /lovelace/tv. Opens from its own button. Empty hides it.",
-          "dashboard_user": "The TV signs in to the dashboard by itself, without a password. Only users without administrator rights are listed: create one in Settings → People."
+          "dashboard_user": "The TV signs in to the dashboard by itself, without a password. Only users without administrator rights are listed: create one in Settings → People.",
+          "background": "For photos, upload pictures in Media → My media → namai_tv."
         }
       }
+    },
+    "abort": {
+      "no_jellyfin": "Add the Jellyfin integration to Home Assistant first."
     }
   },
   "selector": {
     "rows": {
       "options": {
         "apps": "Apps",
+        "watch": "Continue watching",
         "scenes": "Scenes",
         "lights": "Lights",
         "cameras": "Cameras"
+      }
+    },
+    "background": {
+      "options": {
+        "color": "Color",
+        "weather": "Time of day and weather",
+        "photo": "My photos"
+      }
+    }
+  },
+  "services": {
+    "show_notification": {
+      "name": "Show on TV",
+      "description": "Shows a message over whatever is on the TV.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "Text."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Line above the text."
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "An icon the TV app has, otherwise a bell."
+        },
+        "camera": {
+          "name": "Camera",
+          "description": "Shows its picture with the message."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Seconds. 8 without a camera, 20 with one."
+        },
+        "tv": {
+          "name": "TV",
+          "description": "Empty shows it on all."
+        }
       }
     }
   }

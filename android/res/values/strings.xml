@@ -15,4 +15,7 @@
     <string name="pair_wait">Waiting for Home Assistant…</string>
     <string name="pair_none">Can\'t reach Namai TV at this address. Is the integration installed and its window open?</string>
     <string name="failed">Didn\'t work</string>
+    <string name="watch">Continue watching</string>
+    <string name="minutes_left">%1$d min left</string>
+    <string name="next_episode">next episode</string>
 </resources>

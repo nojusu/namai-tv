@@ -1,0 +1,29 @@
+show_notification:
+  fields:
+    message:
+      required: true
+      selector:
+        text:
+          multiline: true
+    title:
+      selector:
+        text:
+    icon:
+      example: mdi:washing-machine
+      selector:
+        icon:
+    camera:
+      selector:
+        entity:
+          domain: camera
+    duration:
+      selector:
+        number:
+          min: 3
+          max: 120
+          unit_of_measurement: s
+          mode: box
+    tv:
+      selector:
+        config_entry:
+          integration: namai_tv

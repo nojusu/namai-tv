@@ -1,13 +1,22 @@
 {
   "domain": "namai_tv",
   "name": "Namai TV",
-  "after_dependencies": ["camera", "weather"],
-  "codeowners": ["@nojusu"],
+  "after_dependencies": [
+    "camera",
+    "jellyfin",
+    "sun",
+    "weather"
+  ],
+  "codeowners": [
+    "@nojusu"
+  ],
   "config_flow": true,
-  "dependencies": ["http"],
+  "dependencies": [
+    "http"
+  ],
   "documentation": "https://github.com/nojusu/namai-tv",
   "integration_type": "device",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/nojusu/namai-tv/issues",
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

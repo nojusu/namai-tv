@@ -28,7 +28,6 @@ from .const import (
     CONF_SECRET_HASH,
     DOMAIN,
     LIVE_TIMEOUT,
-    OPT_CAMERAS,
     OPT_DASHBOARD_USER,
     PAIR_MAX,
     PAIR_TTL,
@@ -38,6 +37,7 @@ from .hub import TvHub
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 _ID = re.compile(r"^[0-9a-f]{16,64}$")
 _CODE = re.compile(r"^[0-9]{6}$")
+_ITEM = re.compile(r"^[0-9a-f]{32}$")
 _PACKAGE = re.compile(r"^[A-Za-z0-9_.]{1,200}$")
 _PROXY_HEADERS = ("X-Forwarded-For", "Forwarded", "Tailscale-Funnel-Request")
 
@@ -52,7 +52,18 @@ def async_register(hass: HomeAssistant) -> dict[str, Any]:
     data = hass.data.setdefault(DOMAIN, {"pending": {}, "registered": False})
     if not data["registered"]:
         data["registered"] = True
-        for view in (PairView, LiveView, ActionView, AppsView, CameraView, SessionView):
+        for view in (
+            PairView,
+            LiveView,
+            ActionView,
+            AppsView,
+            CameraView,
+            SessionView,
+            NoticesView,
+            WatchView,
+            PosterView,
+            PhotoView,
+        ):
             hass.http.register_view(view())
     return data
 
@@ -145,6 +156,10 @@ class LiveView(_View):
             rev = int(request.query.get("rev", "0"))
         except ValueError:
             rev = 0
+        if rev == 0:
+            # The home screen was just opened, maybe after watching something.
+            hub.watch.expire()
+        hub.async_refresh_watch()
         if not await hub.async_wait(rev, LIVE_TIMEOUT):
             return web.Response(status=HTTPStatus.NO_CONTENT)
         return self.json(hub.snapshot())
@@ -200,7 +215,7 @@ class CameraView(_View):
     async def get(self, request: web.Request, entity_id: str) -> web.Response:
         if (hub := _hub(request)) is None:
             return self.json({}, HTTPStatus.UNAUTHORIZED)
-        if entity_id not in (hub.entry.options.get(OPT_CAMERAS) or []):
+        if not hub.may_see_camera(entity_id):
             return self.json({}, HTTPStatus.FORBIDDEN)
         try:
             width = min(max(int(request.query.get("width", "640")), 160), 1920)
@@ -216,6 +231,69 @@ class CameraView(_View):
             body=image.content,
             content_type=image.content_type,
             headers={"Cache-Control": "no-store"},
+        )
+
+
+class NoticesView(_View):
+    """Long poll for messages, open also while another app is on the screen."""
+
+    url = "/api/namai_tv/notices"
+    name = "api:namai_tv:notices"
+
+    async def get(self, request: web.Request) -> web.Response:
+        if (hub := _hub(request)) is None:
+            return self.json({}, HTTPStatus.UNAUTHORIZED)
+        try:
+            after = int(request.query["after"])
+        except (KeyError, ValueError):
+            after = None
+        items = await hub.async_notices(after, LIVE_TIMEOUT)
+        last = items[-1]["id"] if items else hub.last_notice if after is None else after
+        return self.json({"last": last, "items": items})
+
+
+class WatchView(_View):
+    """The TV opens Jellyfin itself; this presses play there."""
+
+    url = "/api/namai_tv/watch"
+    name = "api:namai_tv:watch"
+
+    async def post(self, request: web.Request) -> web.Response:
+        if (hub := _hub(request)) is None:
+            return self.json({}, HTTPStatus.UNAUTHORIZED)
+        try:
+            item_id = str((await request.json())["id"])
+        except (ValueError, KeyError, TypeError):
+            return self.json({}, HTTPStatus.BAD_REQUEST)
+        done = await hub.watch.async_play(item_id, request.remote or "")
+        return self.json({}, HTTPStatus.OK if done else HTTPStatus.NOT_FOUND)
+
+
+class PosterView(_View):
+    url = "/api/namai_tv/poster/{item_id}"
+    name = "api:namai_tv:poster"
+
+    async def get(self, request: web.Request, item_id: str) -> web.Response:
+        if (hub := _hub(request)) is None:
+            return self.json({}, HTTPStatus.UNAUTHORIZED)
+        image = await hub.watch.async_image(item_id) if _ITEM.match(item_id) else None
+        if image is None:
+            return self.json({}, HTTPStatus.NOT_FOUND)
+        return web.Response(body=image[0], content_type=image[1])
+
+
+class PhotoView(_View):
+    url = "/api/namai_tv/photo"
+    name = "api:namai_tv:photo"
+
+    async def get(self, request: web.Request) -> web.Response:
+        if (hub := _hub(request)) is None:
+            return self.json({}, HTTPStatus.UNAUTHORIZED)
+        photo = await hub.async_photo() if hub.background == "photo" else None
+        if photo is None:
+            return self.json({}, HTTPStatus.NOT_FOUND)
+        return web.Response(
+            body=photo, content_type="image/jpeg", headers={"Cache-Control": "no-store"}
         )
 
 

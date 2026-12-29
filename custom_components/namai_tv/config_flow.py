@@ -14,6 +14,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector as sel
 
 from .const import (
+    BACKGROUNDS,
     CONF_DEVICE_ID,
     CONF_INSTALLED,
     CONF_SECRET_HASH,
@@ -21,29 +22,29 @@ from .const import (
     DOMAIN,
     OPT_ACCENT,
     OPT_APPS,
+    OPT_BACKGROUND,
     OPT_CAMERAS,
     OPT_DASHBOARD,
     OPT_DASHBOARD_NAME,
     OPT_DASHBOARD_USER,
+    OPT_JELLYFIN_USER,
     OPT_LIGHTS,
     OPT_ROWS,
     OPT_SCENES,
     OPT_STATUS,
     OPT_WEATHER,
     ROWS,
+    vol,
 )
 from .http import async_register, async_take_pending
-
-try:  # Home Assistant 2026.12 builds its forms with probatio, older ones with voluptuous.
-    import probatio as vol
-except ImportError:
-    import voluptuous as vol
+from .watch import async_users
 
 
 class NamaiTvConfigFlow(ConfigFlow, domain=DOMAIN):
     """The TV shows a code, the user types it here."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         async_register(self.hass)
@@ -77,7 +78,7 @@ def _entities(*domains: str, multiple: bool = True) -> sel.EntitySelector:
 
 class NamaiTvOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["apps", "home", "look"])
+        return self.async_show_menu(step_id="init", menu_options=["apps", "home", "watch", "look"])
 
     def _step(
         self,
@@ -133,6 +134,22 @@ class NamaiTvOptionsFlow(OptionsFlow):
         }
         return self._step("home", schema, user_input)
 
+    async def async_step_watch(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if (users := await async_users(self.hass)) is None:
+            return self.async_abort(reason="no_jellyfin")
+        chosen = self.config_entry.options.get(OPT_JELLYFIN_USER)
+        schema = {
+            vol.Optional(OPT_JELLYFIN_USER): sel.SelectSelector(
+                sel.SelectSelectorConfig(
+                    options=[sel.SelectOptionDict(value=k, label=v) for k, v in users.items()],
+                    mode=sel.SelectSelectorMode.DROPDOWN,
+                )
+            )
+        }
+        return self._step(
+            "watch", schema, user_input, drop=None if chosen in users else OPT_JELLYFIN_USER
+        )
+
     async def async_step_look(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         users = [
             sel.SelectOptionDict(value=u.id, label=u.name or u.id)
@@ -144,6 +161,13 @@ class NamaiTvOptionsFlow(OptionsFlow):
         known = any(u["value"] == chosen for u in users)
         schema = {
             vol.Optional(OPT_ACCENT, default=DEFAULT_ACCENT): sel.ColorRGBSelector(),
+            vol.Optional(OPT_BACKGROUND, default=BACKGROUNDS[0]): sel.SelectSelector(
+                sel.SelectSelectorConfig(
+                    options=BACKGROUNDS,
+                    mode=sel.SelectSelectorMode.DROPDOWN,
+                    translation_key="background",
+                )
+            ),
             vol.Optional(OPT_ROWS, default=ROWS): sel.SelectSelector(
                 sel.SelectSelectorConfig(
                     options=ROWS,
