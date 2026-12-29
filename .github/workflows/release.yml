@@ -44,10 +44,18 @@ jobs:
             echo "::error::Add KEYSTORE_BASE64 and KEYSTORE_PASS in Settings > Secrets and variables > Actions"
             exit 1
           fi
+          export KEYSTORE="$RUNNER_TEMP/key.jks"
+          KEYSTORE_PASS="$(printf %s "$KEYSTORE_PASS" | tr -d '[:space:]')"
+          if ! printf %s "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE" 2>/dev/null; then
+            echo "::error::KEYSTORE_BASE64 is not the key in base64 (${#KEYSTORE_BASE64} characters). Set it again."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$KEYSTORE" -storepass:env KEYSTORE_PASS >/dev/null 2>&1; then
+            echo "::error::KEYSTORE_PASS does not open the key. Set both secrets again."
+            exit 1
+          fi
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends aapt apksigner zipalign dalvik-exchange libandroid-23-java
-          export KEYSTORE="$RUNNER_TEMP/key.jks"
-          printf %s "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
           ./release.sh
           rm -f "$KEYSTORE"
       - name: Release
