@@ -282,3 +282,43 @@ async def test_migration(hass):
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert entry.options == {"rows": ["scenes", "apps", "cameras"]} and entry.minor_version == 3
+
+
+async def test_app_update(hass, tv, tmp_path):
+    from homeassistant.exceptions import HomeAssistantError
+    from homeassistant.helpers import entity_registry as er
+
+    client, entry = tv
+    hub = entry.runtime_data
+    entity_id = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)[0].entity_id
+    assert (await client.get("/api/namai_tv/app", headers=AUTH)).status == 404
+    hub.app_file = tmp_path / "namai-tv.apk"
+    hub.app_file.write_bytes(b"apk")
+    hub.app_latest = "9.9.9"
+    install = lambda: hass.services.async_call("update", "install", {"entity_id": entity_id}, blocking=True)  # noqa: E731
+
+    first = await (await client.get("/api/namai_tv/notices?version=0.5.0", headers=AUTH)).json()
+    await hass.async_block_till_done()
+    state = hass.states.get(entity_id)
+    assert state.state == "on" and state.attributes["installed_version"] == "0.5.0"
+    assert state.attributes["latest_version"] == "9.9.9"
+
+    wait = asyncio.create_task(client.get(f"/api/namai_tv/notices?after={first['last']}&version=0.5.0", headers=AUTH))
+    await asyncio.sleep(0.1)
+    running = asyncio.create_task(install())
+    assert (await (await asyncio.wait_for(wait, 2)).json())["items"][0]["update"] is True
+    assert (await client.get("/api/namai_tv/app")).status == 401
+    r = await client.get("/api/namai_tv/app", headers=AUTH)
+    assert r.status == 200 and await r.read() == b"apk"
+    assert not running.done() and hass.states.get(entity_id).attributes["in_progress"] is True
+    # The new app starts and says who it is.
+    await client.get("/api/namai_tv/notices?version=9.9.9", headers=AUTH)
+    await asyncio.wait_for(running, 2)
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == "off"
+
+    hub.app_latest = "9.9.10"
+    hub._seen = float("-inf")
+    with pytest.raises(HomeAssistantError):
+        await install()
+    assert await hass.config_entries.async_unload(entry.entry_id)

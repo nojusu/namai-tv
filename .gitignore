@@ -3,3 +3,5 @@ android/build/
 *.keystore
 __pycache__/
 .pytest_cache/
+dist/
+custom_components/namai_tv/app/

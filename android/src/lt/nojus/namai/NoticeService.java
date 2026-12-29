@@ -127,10 +127,11 @@ public class NoticeService extends Service {
         @Override
         public void run() {
             long last = -1;
+            String version = Updater.version(NoticeService.this);
             int fails = 0;
             while (!isInterrupted()) {
                 try {
-                    Api.Reply r = api.get("notices" + (last < 0 ? "" : "?after=" + last), 40000, false);
+                    Api.Reply r = api.get("notices?version=" + version + (last < 0 ? "" : "&after=" + last), 40000, false);
                     if (r.code == 401) {
                         stopSelf();
                         return;
@@ -170,6 +171,10 @@ public class NoticeService extends Service {
     }
 
     private void add(JSONObject notice) {
+        if (notice.optBoolean("update")) {
+            Updater.start(getApplicationContext(), api);
+            return;
+        }
         // Nobody sees it while the TV is off, and later it would be old news.
         if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) return;
         if (notice.optBoolean("learn")) {

@@ -7,10 +7,16 @@ Paprastas Android TV / Google TV pradžios ekranas, kuris nustatomas iš Home As
 
 ## Diegimas
 
-1. Nukopijuok `custom_components/namai_tv` į Home Assistant `/config/custom_components/` ir perkrauk HA.
-2. Įdiek APK televizoriuje ir atidaryk **Susieti namus**.
+1. HACS → ⋮ → *Custom repositories* → `https://github.com/nojusu/namai-tv`, tipas *Integration*. Įdiek ir perkrauk HA.
+2. Įdiek `namai-tv.apk` iš [Releases](https://github.com/nojusu/namai-tv/releases) televizoriuje ir atidaryk **Susieti namus**.
 3. HA: *Settings → Devices & services → Add integration → Namai TV*, įvesk TV rodomą kodą.
 4. Turinį rinkis integracijos nustatymuose (**Configure**). TV pasikeičia iš karto.
+
+## Atnaujinimas
+
+HACS atnaujina integraciją, o joje yra ir tos pačios versijos TV programa. Perkrovus HA, *Settings → Updates* atsiranda „TV programa“: paspaudus **Install**, televizorius ją pasiima iš HA ir įsidiegia.
+
+Nauja versija išleidžiama pakeitus `version` faile `custom_components/namai_tv/manifest.json` ir įkėlus į `main`: „GitHub Actions“ patikrina, sukompiliuoja ir sukuria Release. Reikia dviejų *Actions secrets*: `KEYSTORE_BASE64` ir `KEYSTORE_PASS`.
 
 ## Pranešimai televizoriuje
 
@@ -44,8 +50,8 @@ Dashboardui gali parinkti HA naudotoją be administratoriaus teisių: tada TV pr
 
 ```bash
 sudo apt install openjdk-21-jdk-headless aapt apksigner zipalign dalvik-exchange libandroid-23-java
-KEYSTORE=raktas.jks KEYSTORE_PASS=... android/build.sh
-pip install pytest-homeassistant-custom-component && pytest
+KEYSTORE=raktas.jks KEYSTORE_PASS=... ./release.sh
+pip install -r requirements_test.txt && pytest
 ```
 
 Ikonos: [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0), atnaujinamos su `node android/tools/icons.mjs <@mdi/js>`.

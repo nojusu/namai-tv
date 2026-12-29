@@ -37,6 +37,7 @@ from .hub import TvHub
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 _ID = re.compile(r"^[0-9a-f]{16,64}$")
 _CODE = re.compile(r"^[0-9]{6}$")
+_VERSION = re.compile(r"^[0-9.]{1,20}$")
 _PACKAGE = re.compile(r"^[A-Za-z0-9_.]{1,200}$")
 _PROXY_HEADERS = ("X-Forwarded-For", "Forwarded", "Tailscale-Funnel-Request")
 
@@ -61,6 +62,7 @@ def async_register(hass: HomeAssistant) -> dict[str, Any]:
             NoticesView,
             WeatherView,
             PhotoView,
+            AppView,
         ):
             hass.http.register_view(view())
     return data
@@ -241,6 +243,8 @@ class NoticesView(_View):
             after = int(request.query["after"])
         except (KeyError, ValueError):
             after = None
+        version = request.query.get("version", "")
+        hub.async_seen(version if _VERSION.match(version) else None)
         items = await hub.async_notices(after, LIVE_TIMEOUT)
         last = items[-1]["id"] if items else hub.last_notice if after is None else after
         return self.json({"last": last, "items": items, "pip": hub.pip})
@@ -270,6 +274,22 @@ class PhotoView(_View):
             return self.json({}, HTTPStatus.NOT_FOUND)
         return web.Response(
             body=photo, content_type="image/jpeg", headers={"Cache-Control": "no-store"}
+        )
+
+
+class AppView(_View):
+    """The app itself. Android refuses it unless it is signed with the same key as the installed one."""
+
+    url = "/api/namai_tv/app"
+    name = "api:namai_tv:app"
+
+    async def get(self, request: web.Request) -> web.StreamResponse:
+        if (hub := _hub(request)) is None:
+            return self.json({}, HTTPStatus.UNAUTHORIZED)
+        if hub.app_file is None:
+            return self.json({}, HTTPStatus.NOT_FOUND)
+        return web.FileResponse(
+            hub.app_file, headers={"Content-Type": "application/vnd.android.package-archive"}
         )
 
 

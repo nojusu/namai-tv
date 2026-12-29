@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
-from .const import DOMAIN, OPT_ROWS, SERVICE_SHOW, vol
+from .const import APP_FILE, DOMAIN, OPT_ROWS, SERVICE_SHOW, vol
 from .http import async_forget_sessions, async_register
 from .hub import TvHub
 
 type NamaiTvConfigEntry = ConfigEntry[TvHub]
 
+PLATFORMS = [Platform.UPDATE]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 _SHOW = vol.Schema(
@@ -67,10 +72,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: NamaiTvConfigEntry) -> b
     async_register(hass)
     hub = TvHub(hass, entry)
     entry.runtime_data = hub
+    app = Path(__file__).parent / APP_FILE
+    if await hass.async_add_executor_job(app.is_file):
+        hub.app_file = app
+        hub.app_latest = str((await async_get_integration(hass, DOMAIN)).version)
     hub.async_start()
     await hub.async_make_photo_folder()
     entry.async_on_unload(hub.async_stop)
     entry.async_on_unload(entry.add_update_listener(_async_updated))
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
@@ -85,7 +95,7 @@ async def _async_updated(hass: HomeAssistant, entry: NamaiTvConfigEntry) -> None
 
 async def async_unload_entry(hass: HomeAssistant, entry: NamaiTvConfigEntry) -> bool:
     entry.runtime_data.async_bump()
-    return True
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: NamaiTvConfigEntry) -> None:

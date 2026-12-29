@@ -10,6 +10,7 @@ DOMAIN = "namai_tv"
 CONF_DEVICE_ID = "device_id"
 CONF_SECRET_HASH = "secret_hash"
 CONF_INSTALLED = "installed_apps"
+CONF_APP_VERSION = "app_version"
 
 OPT_APPS = "apps"
 OPT_SCENES = "scenes"
@@ -41,3 +42,8 @@ NOTICE_TTL = 60
 
 PHOTO_FOLDER = "namai_tv"
 SERVICE_SHOW = "show_notification"
+
+# Put in the release by GitHub, together with the integration.
+APP_FILE = "app/namai-tv.apk"
+APP_SEEN = 90
+APP_TIMEOUT = 120

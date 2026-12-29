@@ -146,5 +146,20 @@
         }
       }
     }
+  },
+  "entity": {
+    "update": {
+      "app": {
+        "name": "TV app"
+      }
+    }
+  },
+  "exceptions": {
+    "tv_away": {
+      "message": "The TV does not answer. Turn it on and try again. If that does not help, install the app once over ADB."
+    },
+    "tv_not_updated": {
+      "message": "The TV was not updated. If it shows a confirmation window, confirm it."
+    }
   }
 }

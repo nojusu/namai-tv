@@ -146,5 +146,20 @@
         }
       }
     }
+  },
+  "entity": {
+    "update": {
+      "app": {
+        "name": "TV programa"
+      }
+    }
+  },
+  "exceptions": {
+    "tv_away": {
+      "message": "Televizorius neatsiliepia. Įjunk jį ir bandyk dar kartą. Jei nepadeda, programą kartą įdiek per ADB."
+    },
+    "tv_not_updated": {
+      "message": "Televizorius neatsinaujino. Jei jame rodomas patvirtinimo langas, patvirtink."
+    }
   }
 }
