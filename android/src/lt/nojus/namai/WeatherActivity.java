@@ -25,7 +25,7 @@ import java.util.Map;
 
 /** The weather now and ahead. Picking an hour or a day shows its details and its sky. */
 public class WeatherActivity extends Activity {
-    private static final int GLASS = 0x8011131C;
+    private static final int GLASS = 0xB811131C;
     private static final long REFRESH_MS = 10 * 60000;
 
     private SkyView sky;
@@ -253,7 +253,7 @@ public class WeatherActivity extends Activity {
             }
             LinearLayout fact = new LinearLayout(this);
             fact.setGravity(Gravity.CENTER_VERTICAL);
-            fact.setPadding(dp(13), 0, dp(10), 0);
+            fact.setPadding(dp(12), 0, dp(4), 0);
             fact.setBackground(Ui.round(GLASS, dp(16)));
             ImageView icon = Ui.icon(this, f[0], "thermometer", Ui.accent);
             // The arrow points where the wind blows to.
@@ -261,7 +261,7 @@ public class WeatherActivity extends Activity {
             fact.addView(icon, dp(21), dp(21));
             LinearLayout words = new LinearLayout(this);
             words.setOrientation(LinearLayout.VERTICAL);
-            words.setPadding(dp(11), 0, 0, 0);
+            words.setPadding(dp(10), 0, 0, 0);
             words.addView(label(11, Ui.MUTED, false, f[1]));
             TextView value = label(15, Ui.TEXT, true, f[2]);
             value.setPadding(0, dp(3), 0, 0);

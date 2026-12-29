@@ -58,8 +58,10 @@ class Tile extends FrameLayout {
     }
 
     private int shade(boolean focused) {
-        if (!focused) return marked ? 0x26FFFFFF : color;
-        return glass ? 0x33FFFFFF : Ui.mix(color, 0xFFFFFFFF, .10f);
+        // Over a picture the tile gets darker and colored, never lighter: the text is light, and so can the sky be.
+        if (glass && focused) return 0xF2000000 | Ui.container & 0xFFFFFF;
+        if (glass && marked) return 0xE0000000 | Ui.mix(Ui.BG, Ui.container, .5f) & 0xFFFFFF;
+        return focused ? Ui.mix(color, 0xFFFFFFFF, .10f) : color;
     }
 
     @Override
