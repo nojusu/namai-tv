@@ -70,7 +70,7 @@ _ACTIVE_OFF = {"off", "docked", "disarmed", "not_home", "idle", "closed", "locke
 
 _SUN = "sun.sun"
 _HOURS = 7 * 24
-_KMH = {"m/s": 3.6, "mph": 1.609, "kn": 1.852, "ft/s": 1.097}
+_KMH = {"km/h": 1, "m/s": 3.6, "mph": 1.609, "kn": 1.852, "ft/s": 1.097}
 _PHOTOS = {".jpg", ".jpeg", ".png", ".webp"}
 
 
@@ -120,6 +120,13 @@ def _with_unit(value: Any, unit: str | None, digits: int = 0) -> str | None:
     if not isinstance(value, (int, float)):
         return None
     return f"{round(value, digits):g} {unit or ''}".strip()
+
+
+def _speed(value: Any, unit: str | None) -> str | None:
+    """Wind in metres per second, whatever the weather service uses."""
+    if unit in _KMH and isinstance(value, (int, float)):
+        return _with_unit(value * _KMH[unit] / 3.6, "m/s")
+    return _with_unit(value, unit)
 
 
 class TvHub:
@@ -433,8 +440,8 @@ class TvHub:
             return {
                 "feels": _degrees(o.get("apparent_temperature")),
                 "humidity": _with_unit(o.get("humidity"), "%"),
-                "wind_speed": _with_unit(o.get("wind_speed"), a.get("wind_speed_unit")),
-                "gust": _with_unit(o.get("wind_gust_speed"), a.get("wind_speed_unit")),
+                "wind_speed": _speed(o.get("wind_speed"), a.get("wind_speed_unit")),
+                "gust": _speed(o.get("wind_gust_speed"), a.get("wind_speed_unit")),
                 "bearing": bearing if isinstance(bearing, (int, float)) else None,
                 "pressure": _with_unit(o.get("pressure"), a.get("pressure_unit")),
                 "clouds": _with_unit(o.get("cloud_coverage"), "%"),

@@ -188,8 +188,11 @@ async def test_weather(hass, tv):
     assert (day["temperature"], day["low"], day["rain"], day["wind_speed"]) == ("2°", "-2°", "1.2 mm", "3 m/s")
     assert day["wind"] == 0 and day["sunrise"] < day["sunset"] and day["text"]
     assert got["hourly"][0]["phase"] in ("day", "dawn", "dusk", "night") and 0 <= got["hourly"][0]["azimuth"] <= 360
+    hass.states.async_set("weather.home", "windy", {"temperature": 1, "wind_speed": 18, "wind_speed_unit": "km/h", "wind_gust_speed": 40})
+    now = await (await client.get(url, headers=AUTH)).json()
+    assert now["wind_speed"] == "5 m/s" and now["gust"] == "11 m/s"
     hass.states.async_set("sensor.out", "unavailable")
-    assert entry.runtime_data.snapshot()["weather"]["temperature"] == "0°"
+    assert entry.runtime_data.snapshot()["weather"]["temperature"] == "1°"
 
 
 async def test_camera_button(hass, tv):

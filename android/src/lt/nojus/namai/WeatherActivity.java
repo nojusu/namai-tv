@@ -170,6 +170,21 @@ public class WeatherActivity extends Activity {
         sky.quick = true;
         head.removeAllViews();
         head(id, part);
+        String day = date(id.equals("now") ? System.currentTimeMillis() : part.optLong("at"));
+        for (Map.Entry<String, View> e : tiles.entrySet()) {
+            if (e.getKey().startsWith("d")) {
+                ((Tile) e.getValue()).setMarked(day.equals(date(Long.parseLong(e.getKey().substring(1)))));
+            }
+        }
+    }
+
+    private static String date(long at) {
+        return time("yyyyDDD", at);
+    }
+
+    /** Names of days start with a capital here, though not in every language's calendar. */
+    private static String capital(String s) {
+        return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(Locale.getDefault()) + s.substring(1);
     }
 
     private JSONObject dayOf(long at) {
@@ -186,7 +201,7 @@ public class WeatherActivity extends Activity {
         JSONObject day = isDay ? w : dayOf(at);
         String outdoor = text(w, "outdoor");
         String name = isNow ? getString(outdoor.isEmpty() ? R.string.weather_now : R.string.outdoor)
-                : time(isDay ? getString(R.string.date_format) : "EEEE, H:mm", at);
+                : capital(time(isDay ? getString(R.string.date_format) : "EEEE, H:mm", at));
 
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
@@ -314,6 +329,9 @@ public class WeatherActivity extends Activity {
         Ui.clip(strip, dp(22));
         LinearLayout line = new LinearLayout(this);
         line.setPadding(dp(10), dp(8), dp(10), dp(8));
+        // The tile the remote is on grows a little over the others.
+        line.setClipToPadding(false);
+        line.setClipChildren(false);
         for (int i = 0; i < hours.length(); i++) {
             JSONObject h = hours.optJSONObject(i);
             LinearLayout one = new LinearLayout(this);
@@ -321,13 +339,13 @@ public class WeatherActivity extends Activity {
             one.setGravity(Gravity.CENTER);
             boolean midnight = time("H", h.optLong("at")).equals("0");
             one.addView(label(12, i == 0 || midnight ? Ui.accent : Ui.MUTED, true,
-                    i == 0 ? getString(R.string.now) : time(midnight ? "EEE" : "H:mm", h.optLong("at"))), middle(-2, -2, 0));
+                    i == 0 ? getString(R.string.now) : capital(time(midnight ? "EEEE" : "H:mm", h.optLong("at")))), middle(-2, -2, 0));
             one.addView(Ui.icon(this, HomeActivity.weatherIcon(h.optString("condition")), "weather-cloudy", Ui.TEXT),
                     middle(dp(27), dp(27), dp(9)));
             one.addView(label(16, Ui.TEXT, true, text(i == 0 ? now : h, "temperature")), middle(-2, -2, dp(8)));
             String wet = text(h, "rain").isEmpty() ? rain(h) : text(h, "rain");
             one.addView(label(11, Ui.accent, false, wet), middle(-2, -2, dp(7)));
-            line.addView(i == 0 ? tile("now", now, 0, one) : tile("h" + h.optLong("at"), h, 0, one), dp(66), -1);
+            line.addView(i == 0 ? tile("now", now, 0, one) : tile("h" + h.optLong("at"), h, 0, one), dp(midnight && i > 0 ? 104 : 66), -1);
         }
         strip.addView(line);
         return strip;
@@ -343,7 +361,7 @@ public class WeatherActivity extends Activity {
             one.setGravity(Gravity.CENTER);
             boolean today = time("yyyyDDD", d.optLong("at")).equals(time("yyyyDDD", System.currentTimeMillis()));
             one.addView(label(13, today ? Ui.accent : Ui.TEXT, true,
-                    today ? getString(R.string.today) : time("EEE", d.optLong("at"))), middle(-2, -2, 0));
+                    today ? getString(R.string.today) : capital(time("EEEE", d.optLong("at")))), middle(-2, -2, 0));
             one.addView(label(11, Ui.MUTED, false, time("MM-dd", d.optLong("at"))), middle(-2, -2, dp(3)));
             one.addView(Ui.icon(this, HomeActivity.weatherIcon(d.optString("condition")), "weather-cloudy", Ui.TEXT),
                     middle(dp(34), dp(34), dp(7)));

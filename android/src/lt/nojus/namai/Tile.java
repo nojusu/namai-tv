@@ -11,6 +11,7 @@ class Tile extends FrameLayout {
     private final GradientDrawable ring;
     private int color = Ui.CARD;
     private boolean glass;
+    private boolean marked;
 
     Tile(Context c, float radiusDp) {
         super(c);
@@ -45,8 +46,19 @@ class Tile extends FrameLayout {
         setColor(value);
     }
 
+    /** Belongs to what the remote is on, without being it. */
+    void setMarked(boolean value) {
+        marked = value;
+        fill.setColor(shade(isFocused()));
+        outline(isFocused());
+    }
+
+    private void outline(boolean focused) {
+        ring.setStroke(focused || marked ? Ui.dp(getContext(), focused ? 2.5f : 1.75f) : 0, Ui.accent);
+    }
+
     private int shade(boolean focused) {
-        if (!focused) return color;
+        if (!focused) return marked ? 0x26FFFFFF : color;
         return glass ? 0x33FFFFFF : Ui.mix(color, 0xFFFFFFFF, .10f);
     }
 
@@ -54,7 +66,7 @@ class Tile extends FrameLayout {
     protected void onFocusChanged(boolean focused, int direction, Rect previous) {
         super.onFocusChanged(focused, direction, previous);
         fill.setColor(shade(focused));
-        ring.setStroke(focused ? Ui.dp(getContext(), 2.5f) : 0, Ui.accent);
+        outline(focused);
         animate().scaleX(focused ? 1.07f : 1f).scaleY(focused ? 1.07f : 1f)
                 .translationZ(focused && !glass ? Ui.dp(getContext(), 8) : 0)
                 .alpha(1f).translationY(0f)
