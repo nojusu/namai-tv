@@ -16,6 +16,7 @@ OPT_ROWS = "rows"
 OPT_ACCENT = "accent"
 OPT_DASHBOARD = "dashboard"
 OPT_DASHBOARD_NAME = "dashboard_name"
+OPT_DASHBOARD_USER = "dashboard_user"
 
 ROWS = ["apps", "scenes", "lights", "cameras"]
 DEFAULT_ACCENT = [93, 213, 251]

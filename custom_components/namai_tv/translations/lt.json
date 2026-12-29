@@ -54,11 +54,13 @@
           "accent": "Spalva",
           "rows": "Eilės",
           "dashboard": "Dashboardo kelias",
-          "dashboard_name": "Dashboardo mygtuko pavadinimas"
+          "dashboard_name": "Dashboardo mygtuko pavadinimas",
+          "dashboard_user": "Dashboardo naudotojas"
         },
         "data_description": {
           "rows": "Rodomos tokia tvarka, kokia pasirenki.",
-          "dashboard": "Pvz., /lovelace/tv. Atsidaro atskiru mygtuku. Jei tuščia, mygtuko nėra."
+          "dashboard": "Pvz., /lovelace/tv. Atsidaro atskiru mygtuku. Jei tuščia, mygtuko nėra.",
+          "dashboard_user": "Televizorius prie dashboardo prisijungs pats, be slaptažodžio. Rodomi tik naudotojai be administratoriaus teisių: sukurk tokį Settings → People."
         }
       }
     }

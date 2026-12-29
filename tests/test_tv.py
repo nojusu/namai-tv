@@ -15,6 +15,7 @@ BODY = {"id": "cd" * 16, "secret": SECRET, "code": "123456", "name": "Svetainė"
 @pytest.fixture
 async def tv(hass, hass_client_no_auth):
     assert await async_setup_component(hass, "http", {})
+    assert await async_setup_component(hass, "auth", {})
     flow = await hass.config_entries.flow.async_init("namai_tv", context={"source": SOURCE_USER})
     client = await hass_client_no_auth()
     assert (await (await client.post("/api/namai_tv/pair", json=BODY)).json()) == {"paired": False}
@@ -117,3 +118,40 @@ async def test_camera(hass, tv, monkeypatch):
     await _options(hass, entry, "home", {"cameras": ["camera.a"]})
     r = await client.get("/api/namai_tv/camera/camera.a?width=480", headers=AUTH)
     assert r.status == 200 and await r.read() == b"jpg"
+
+
+async def test_session(hass, tv):
+    client, entry = tv
+    post = lambda **kw: client.post("/api/namai_tv/session", json={}, headers={**AUTH, **kw})  # noqa: E731
+    assert (await post()).status == 409
+    admin = await hass.auth.async_create_user("Admin", group_ids=["system-admin"])
+    user = await hass.auth.async_create_user("TV", group_ids=["system-users"])
+
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "look"})
+    choices = str(next(v for k, v in r["data_schema"].schema.items() if k == "dashboard_user").config)
+    assert user.id in choices and admin.id not in choices
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"dashboard_user": user.id})
+    await hass.async_block_till_done()
+
+    assert (await client.post("/api/namai_tv/session", json={})).status == 401
+    assert (await post(**{"Tailscale-Funnel-Request": "?1"})).status == 403
+    first = await (await post()).json()
+    second = await (await post()).json()
+    assert len(user.refresh_tokens) == 1
+    assert hass.auth.async_validate_access_token(first["access_token"]) is None
+    assert hass.auth.async_validate_access_token(second["access_token"]).user.id == user.id
+    # The dashboard renews its access the usual way.
+    renewed = await client.post(
+        "/auth/token",
+        data={"grant_type": "refresh_token", "refresh_token": second["refresh_token"], "client_id": second["clientId"]},
+    )
+    assert renewed.status == 200, await renewed.text()
+
+    await hass.auth.async_update_user(user, group_ids=["system-admin"])
+    assert (await post()).status == 409
+    await hass.auth.async_update_user(user, group_ids=["system-users"])
+    assert (await post()).status == 200
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not user.refresh_tokens

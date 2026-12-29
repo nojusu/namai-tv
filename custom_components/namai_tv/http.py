@@ -16,6 +16,7 @@ from typing import Any
 
 from aiohttp import web
 
+from homeassistant.auth.models import User
 from homeassistant.components.camera import async_get_image
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant, callback
@@ -28,6 +29,7 @@ from .const import (
     DOMAIN,
     LIVE_TIMEOUT,
     OPT_CAMERAS,
+    OPT_DASHBOARD_USER,
     PAIR_MAX,
     PAIR_TTL,
 )
@@ -50,7 +52,7 @@ def async_register(hass: HomeAssistant) -> dict[str, Any]:
     data = hass.data.setdefault(DOMAIN, {"pending": {}, "registered": False})
     if not data["registered"]:
         data["registered"] = True
-        for view in (PairView, LiveView, ActionView, AppsView, CameraView):
+        for view in (PairView, LiveView, ActionView, AppsView, CameraView, SessionView):
             hass.http.register_view(view())
     return data
 
@@ -77,6 +79,15 @@ def _hub(request: web.Request) -> TvHub | None:
     return None
 
 
+def _is_local(request: web.Request) -> bool:
+    """True for a device in the home network that did not come through a proxy or tunnel."""
+    try:
+        local = ipaddress.ip_address(request.remote or "").is_private
+    except ValueError:
+        return False
+    return local and not any(h in request.headers for h in _PROXY_HEADERS)
+
+
 class _View(HomeAssistantView):
     requires_auth = False
 
@@ -88,11 +99,7 @@ class PairView(_View):
     name = "api:namai_tv:pair"
 
     async def post(self, request: web.Request) -> web.Response:
-        try:
-            local = ipaddress.ip_address(request.remote or "").is_private
-        except ValueError:
-            local = False
-        if not local or any(h in request.headers for h in _PROXY_HEADERS):
+        if not _is_local(request):
             return self.json({}, HTTPStatus.FORBIDDEN)
         try:
             body = await request.json()
@@ -210,3 +217,56 @@ class CameraView(_View):
             content_type=image.content_type,
             headers={"Cache-Control": "no-store"},
         )
+
+
+class SessionView(_View):
+    """Signs the dashboard in as the user picked in the options, so nothing is typed on the TV.
+
+    Administrators are refused: whoever holds the remote would get their rights.
+    """
+
+    url = "/api/namai_tv/session"
+    name = "api:namai_tv:session"
+
+    async def post(self, request: web.Request) -> web.Response:
+        if (hub := _hub(request)) is None:
+            return self.json({}, HTTPStatus.UNAUTHORIZED)
+        if not _is_local(request):
+            return self.json({}, HTTPStatus.FORBIDDEN)
+        auth = hub.hass.auth
+        user_id = hub.entry.options.get(OPT_DASHBOARD_USER)
+        user = await auth.async_get_user(user_id) if user_id else None
+        if user is None or not user.is_active or user.system_generated or user.is_admin:
+            return self.json({}, HTTPStatus.CONFLICT)
+
+        async_forget_sessions(hub.hass, user, hub.entry.entry_id)
+        origin = str(request.url.origin())
+        token = await auth.async_create_refresh_token(
+            user, client_id=f"{origin}/", client_name=session_name(hub.entry.entry_id)
+        )
+        # The same record Home Assistant's own login page leaves in the browser.
+        return self.json(
+            {
+                "access_token": auth.async_create_access_token(token, request.remote),
+                "token_type": "Bearer",
+                "refresh_token": token.token,
+                "expires_in": int(token.access_token_expiration.total_seconds()),
+                "expires": int(
+                    (time.time() + token.access_token_expiration.total_seconds()) * 1000
+                ),
+                "hassUrl": origin,
+                "clientId": f"{origin}/",
+            }
+        )
+
+
+def session_name(entry_id: str) -> str:
+    return f"Namai TV {entry_id}"
+
+
+@callback
+def async_forget_sessions(hass: HomeAssistant, user: User, entry_id: str) -> None:
+    """End this TV's earlier sign-ins."""
+    for token in list(user.refresh_tokens.values()):
+        if token.client_name == session_name(entry_id):
+            hass.auth.async_remove_refresh_token(token)

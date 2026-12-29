@@ -1,11 +1,15 @@
 package lt.nojus.namai;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Outline;
+import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.view.animation.PathInterpolator;
@@ -52,7 +56,21 @@ final class Ui {
         return d;
     }
 
+    /** The glow, with fine grain over it: without grain a TV shows the dark steps as bands. */
     static Drawable background(Context c) {
+        int size = 128;
+        int[] grain = new int[size * size];
+        java.util.Random random = new java.util.Random(7);
+        for (int i = 0; i < grain.length; i++) {
+            grain[i] = random.nextInt(7) << 24 | (random.nextBoolean() ? 0xFFFFFF : 0);
+        }
+        BitmapDrawable noise = new BitmapDrawable(c.getResources(),
+                Bitmap.createBitmap(grain, size, size, Bitmap.Config.ARGB_8888));
+        noise.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        return new LayerDrawable(new Drawable[] {glow(c), noise});
+    }
+
+    private static Drawable glow(Context c) {
         GradientDrawable d = new GradientDrawable();
         d.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         d.setGradientCenter(.92f, 0f);

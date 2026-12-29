@@ -147,7 +147,15 @@ public class HomeActivity extends Activity {
         right.setGravity(Gravity.END);
         weather = new LinearLayout(this);
         weather.setGravity(Gravity.CENTER_VERTICAL);
-        right.addView(weather, -2, dp(44));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setClipChildren(false);
+        top.addView(weather, -2, dp(44));
+        top.addView(corner("apps", R.string.all_apps, new Intent(this, AppsActivity.class)), cornerParams(22));
+        top.addView(corner("cog-outline", R.string.settings, new Intent(Settings.ACTION_SETTINGS)), cornerParams(10));
+        right.setClipChildren(false);
+        header.setClipChildren(false);
+        right.addView(top, -2, dp(44));
         chips = new LinearLayout(this);
         chips.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, dp(34));
@@ -178,7 +186,7 @@ public class HomeActivity extends Activity {
             public void onGlobalFocusChanged(View old, View now) {
                 if (now == null || page.getChildCount() < 2) return;
                 for (ViewParent p = now.getParent(); p != null; p = p.getParent()) {
-                    if (p == page.getChildAt(1)) {
+                    if (p == page.getChildAt(0) || p == page.getChildAt(1)) {
                         ui.post(new Runnable() {
                             @Override
                             public void run() {
@@ -190,6 +198,27 @@ public class HomeActivity extends Activity {
                 }
             }
         });
+    }
+
+    /** A small round button in the top corner. */
+    private Tile corner(String icon, int name, final Intent intent) {
+        Tile tile = new Tile(this, 20);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER);
+        tile.addView(Ui.icon(this, icon, "apps", Ui.TEXT), p);
+        tile.setContentDescription(getString(name));
+        tile.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Apps.start(HomeActivity.this, intent);
+            }
+        });
+        return tile;
+    }
+
+    private LinearLayout.LayoutParams cornerParams(int left) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(40), dp(40));
+        p.leftMargin = dp(left);
+        return p;
     }
 
     private TextClock clock(String h24, String h12, float size, int color) {
@@ -397,20 +426,6 @@ public class HomeActivity extends Activity {
                 }
             }), dp(124));
         }
-        if (picked) {
-            row.add("all", button("apps", getString(R.string.all_apps), false, new Runnable() {
-                @Override
-                public void run() {
-                    startActivity(new Intent(HomeActivity.this, AppsActivity.class));
-                }
-            }), dp(100));
-        }
-        row.add("settings", button("cog-outline", getString(R.string.settings), false, new Runnable() {
-            @Override
-            public void run() {
-                Apps.start(HomeActivity.this, new Intent(Settings.ACTION_SETTINGS));
-            }
-        }), dp(100));
     }
 
     private Tile button(String icon, String name, boolean strong, final Runnable action) {

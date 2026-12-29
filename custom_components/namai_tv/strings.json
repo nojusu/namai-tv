@@ -54,11 +54,13 @@
           "accent": "Color",
           "rows": "Rows",
           "dashboard": "Dashboard path",
-          "dashboard_name": "Dashboard button name"
+          "dashboard_name": "Dashboard button name",
+          "dashboard_user": "Dashboard user"
         },
         "data_description": {
           "rows": "Shown in the order you pick them.",
-          "dashboard": "For example /lovelace/tv. Opens from its own button. Empty hides it."
+          "dashboard": "For example /lovelace/tv. Opens from its own button. Empty hides it.",
+          "dashboard_user": "The TV signs in to the dashboard by itself, without a password. Only users without administrator rights are listed: create one in Settings → People."
         }
       }
     }

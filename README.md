@@ -14,7 +14,9 @@ Paprastas Android TV / Google TV pradžios ekranas, kuris nustatomas iš Home As
 
 ## Saugumas
 
-Kiekvienas televizorius turi atsitiktinį raktą. Jis tinka tik `/api/namai_tv/` ir tik toms esybėms, kurias parinkai; HA paskyros ar tokeno TV neturi. Susieti galima tik iš vietinio tinklo.
+Kiekvienas televizorius turi atsitiktinį raktą. Jis tinka tik `/api/namai_tv/` ir tik toms esybėms, kurias parinkai; Susieti galima tik iš vietinio tinklo.
+
+Dashboardui gali parinkti HA naudotoją be administratoriaus teisių: tada TV prisijungia juo pats, be slaptažodžio, tik iš vietinio tinklo. Pašalinus televizorių, jo prisijungimas panaikinamas.
 
 ## Kompiliavimas ir testai
 

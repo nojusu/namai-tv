@@ -24,6 +24,7 @@ from .const import (
     OPT_CAMERAS,
     OPT_DASHBOARD,
     OPT_DASHBOARD_NAME,
+    OPT_DASHBOARD_USER,
     OPT_LIGHTS,
     OPT_ROWS,
     OPT_SCENES,
@@ -79,9 +80,13 @@ class NamaiTvOptionsFlow(OptionsFlow):
         return self.async_show_menu(step_id="init", menu_options=["apps", "home", "look"])
 
     def _step(
-        self, step: str, schema: dict[Any, Any], user_input: dict[str, Any] | None
+        self,
+        step: str,
+        schema: dict[Any, Any],
+        user_input: dict[str, Any] | None,
+        drop: str | None = None,
     ) -> ConfigFlowResult:
-        options = self.config_entry.options
+        options = {k: v for k, v in self.config_entry.options.items() if k != drop}
         if user_input is not None:
             keys = {str(k) for k in schema}
             kept = {k: v for k, v in options.items() if k not in keys}
@@ -129,6 +134,14 @@ class NamaiTvOptionsFlow(OptionsFlow):
         return self._step("home", schema, user_input)
 
     async def async_step_look(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        users = [
+            sel.SelectOptionDict(value=u.id, label=u.name or u.id)
+            for u in await self.hass.auth.async_get_users()
+            if u.is_active and not u.system_generated and not u.is_admin
+        ]
+        # A user who was removed or became an administrator is dropped, or the form could not be saved.
+        chosen = self.config_entry.options.get(OPT_DASHBOARD_USER)
+        known = any(u["value"] == chosen for u in users)
         schema = {
             vol.Optional(OPT_ACCENT, default=DEFAULT_ACCENT): sel.ColorRGBSelector(),
             vol.Optional(OPT_ROWS, default=ROWS): sel.SelectSelector(
@@ -141,5 +154,8 @@ class NamaiTvOptionsFlow(OptionsFlow):
             ),
             vol.Optional(OPT_DASHBOARD): sel.TextSelector(),
             vol.Optional(OPT_DASHBOARD_NAME): sel.TextSelector(),
+            vol.Optional(OPT_DASHBOARD_USER): sel.SelectSelector(
+                sel.SelectSelectorConfig(options=users, mode=sel.SelectSelectorMode.DROPDOWN)
+            ),
         }
-        return self._step("look", schema, user_input)
+        return self._step("look", schema, user_input, drop=None if known else OPT_DASHBOARD_USER)
