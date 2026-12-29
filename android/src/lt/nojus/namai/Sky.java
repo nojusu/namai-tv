@@ -22,7 +22,8 @@ final class Sky {
     private final int w;
     private final int h;
     private final float d;
-    private final Random random = new Random(42);
+    /** Every part has its own numbers, so two skies differ in color and weather but not in shape. */
+    private Random random = new Random(1);
     private final boolean night;
     private final Paint back = new Paint(Paint.DITHER_FLAG);
     private final Paint top = new Paint(Paint.DITHER_FLAG);
@@ -32,9 +33,12 @@ final class Sky {
     private final RectF box = new RectF();
 
     // Sun or moon
-    private final boolean disc;
-    private final float discX;
-    private final float discY;
+    final boolean disc;
+    final float discX;
+    final float discY;
+    /** Where it is drawn: on the way from the previous sky while one turns into the other. */
+    private float drawnX;
+    private float drawnY;
     private final Paint halo = new Paint(Paint.DITHER_FLAG);
     private final Paint rays = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Path ray;
@@ -98,6 +102,8 @@ final class Sky {
         float across = Math.max(0f, Math.min(1f, (azimuth - 60) / 240f));
         discX = w * (night ? .56f : .36f + .34f * across);
         discY = h * (night ? .16f : dawn || dusk ? .66f : .17f);
+        drawnX = discX;
+        drawnY = discY;
         float r = w * (dawn || dusk ? .42f : night ? .16f : .30f);
         int glow = night ? 0x66B9CCFF : dawn ? 0xB3FFC38F : dusk ? 0xB3FF9560 : 0xBFFFEFC0;
         halo.setShader(new RadialGradient(0, 0, r, new int[] {glow, mixAlpha(glow, .35f), glow & 0xFFFFFF},
@@ -118,6 +124,7 @@ final class Sky {
             }
         }
 
+        random = new Random(2);
         stars = new float[night && grey < .5f ? 170 * 5 : 0];
         for (int i = 0; i < stars.length; i += 5) {
             stars[i] = random.nextFloat() * w;
@@ -137,9 +144,10 @@ final class Sky {
             light = mix(light, heavyLight, grey);
             dark = mix(dark, heavyDark, grey);
         }
-        int count = storm || rain > 0 || snow ? 12 : overcast ? 11 : partly ? 6 : 0;
+        int count = storm || rain > 0 || snow ? 12 : overcast ? 12 : partly ? 6 : 0;
         cloudArt = new Bitmap[count == 0 ? 0 : 3];
         for (int i = 0; i < cloudArt.length; i++) cloudArt[i] = cloud(100 + i * 17, light, dark, grey >= .5f ? .34f : .46f);
+        random = new Random(3);
         clouds = new float[count * 6];
         for (int i = 0; i < count; i++) {
             float near = (i + 1f) / count;
@@ -163,6 +171,7 @@ final class Sky {
         drops = new float[layers][];
         lines = new float[layers][];
         for (int i = 0; i < layers; i++) {
+            random = new Random(10 + i);
             int n = Math.round((i == 0 ? 190 : i == 1 ? 120 : 46) * (.35f + rain));
             drops[i] = new float[n * 2];
             lines[i] = new float[n * 4];
@@ -171,6 +180,7 @@ final class Sky {
                 drops[i][k + 1] = random.nextFloat();
             }
         }
+        random = new Random(4);
         flakes = new float[snow || condition.equals("hail") ? (condition.equals("snowy") ? 190 : 90) * 5 : 0];
         for (int i = 0; i < flakes.length; i += 5) {
             float near = random.nextFloat();
@@ -185,6 +195,11 @@ final class Sky {
     }
 
     // ---------------------------------------------------------------- drawing
+
+    void place(float x, float y) {
+        drawnX = x;
+        drawnY = y;
+    }
 
     void draw(Canvas c, double t) {
         c.drawRect(0, 0, w, h, back);
@@ -221,7 +236,7 @@ final class Sky {
 
     private void disc(Canvas c, double t) {
         c.save();
-        c.translate(discX, discY);
+        c.translate(drawnX, drawnY);
         float pulse = 1 + .035f * (float) Math.sin(t * .7);
         c.save();
         c.scale(pulse, pulse);
@@ -365,6 +380,7 @@ final class Sky {
         Bitmap b = Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        random = new Random(5);
         for (int row = 0; row < 3; row++) {
             int ground = snow ? mix(horizon, night ? 0xFF7F8FB5 : 0xFFF1F6FB, .25f + row * .2f)
                     : mix(horizon, night ? 0xFF050912 : 0xFF0E1C22, .35f + row * .27f);

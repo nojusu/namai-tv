@@ -46,4 +46,4 @@ SERVICE_SHOW = "show_notification"
 # Put in the release by GitHub, together with the integration.
 APP_FILE = "app/namai-tv.apk"
 APP_SEEN = 90
-APP_TIMEOUT = 120
+APP_TIMEOUT = 300

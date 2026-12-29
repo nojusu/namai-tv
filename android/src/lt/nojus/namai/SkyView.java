@@ -6,7 +6,7 @@ import android.view.View;
 
 import org.json.JSONObject;
 
-/** Shows a Sky and moves it while it is on the screen. A changed sky fades in. */
+/** Shows a Sky and moves it while it is on the screen. A changed sky grows out of the one before it. */
 final class SkyView extends View {
     private static final long FRAME_MS = 33;
 
@@ -20,11 +20,17 @@ final class SkyView extends View {
     private String wanted = "";
     private volatile int making;
     private Sky sky;
+    /** The sky that is turning into this one, how far that is, and when it was last drawn. */
+    private Sky before;
+    private float done;
+    private long last;
+    /** Waits for the present change to end, so nothing ever jumps. */
+    private Sky after;
     private String phase = "night";
     private String condition = "";
     private int wind;
     private int azimuth = 180;
-    /** Shorter fades where the sky follows the remote. */
+    /** Faster changes where the sky follows the remote. */
     boolean quick;
 
     SkyView(Context c) {
@@ -68,17 +74,32 @@ final class SkyView extends View {
         }.start();
     }
 
-    private void swap(final Sky next) {
-        animate().cancel();
-        if (sky == null) setAlpha(0f);
-        animate().alpha(0f).setDuration(sky == null ? 0 : quick ? 160 : 500).withEndAction(new Runnable() {
-            @Override
-            public void run() {
-                sky = next;
-                invalidate();
-                animate().alpha(1f).setDuration(quick ? 380 : 1100).withEndAction(null).start();
-            }
-        }).start();
+    private void swap(Sky next) {
+        if (sky == null) {
+            sky = next;
+            setAlpha(0f);
+            animate().alpha(1f).setDuration(700).start();
+        } else if (before != null) {
+            after = next;
+        } else {
+            turn(next);
+        }
+        invalidate();
+    }
+
+    private void turn(Sky next) {
+        before = sky;
+        sky = next;
+        done = 0;
+        last = android.os.SystemClock.uptimeMillis();
+    }
+
+    /** From 0 to 1 while one sky turns into the other. */
+    private float progress(long now) {
+        // Added up, so hurrying on to a waiting sky changes the speed and not the picture.
+        done += (now - last) / (after != null ? 320f : quick ? 750f : 2600f);
+        last = now;
+        return done >= 1 ? 1 : done * done * (3 - 2 * done);
     }
 
     @Override
@@ -90,10 +111,36 @@ final class SkyView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         if (sky == null) return;
-        sky.draw(canvas, android.os.SystemClock.uptimeMillis() / 1000d);
+        long now = android.os.SystemClock.uptimeMillis();
+        double t = now / 1000d;
+        float p = before == null ? 1 : progress(now);
+        if (p >= 1 && before != null) {
+            sky.place(sky.discX, sky.discY);
+            before = null;
+            if (after != null) {
+                turn(after);
+                after = null;
+                p = 0;
+            }
+        }
+        if (before == null) {
+            sky.draw(canvas, t);
+        } else {
+            if (before.disc && sky.disc) {
+                // One sun travels, instead of one fading out and another in.
+                float x = before.discX + (sky.discX - before.discX) * p;
+                float y = before.discY + (sky.discY - before.discY) * p;
+                before.place(x, y);
+                sky.place(x, y);
+            }
+            before.draw(canvas, t);
+            int layer = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255 * p), Canvas.ALL_SAVE_FLAG);
+            sky.draw(canvas, t);
+            canvas.restoreToCount(layer);
+        }
         // Not called while another app covers the window, so nothing moves then.
         removeCallbacks(frame);
-        if (getWindowVisibility() == VISIBLE) postDelayed(frame, FRAME_MS);
+        if (getWindowVisibility() == VISIBLE) postDelayed(frame, before == null ? FRAME_MS : 8);
     }
 
     @Override
