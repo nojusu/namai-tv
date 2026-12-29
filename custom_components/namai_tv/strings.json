@@ -160,6 +160,9 @@
     },
     "tv_not_updated": {
       "message": "The TV was not updated. If it shows a confirmation window, confirm it."
+    },
+    "no_download": {
+      "message": "Could not download the app from GitHub. Try again later."
     }
   }
 }

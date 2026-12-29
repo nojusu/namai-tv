@@ -14,9 +14,13 @@ Paprastas Android TV / Google TV pradžios ekranas, kuris nustatomas iš Home As
 
 ## Atnaujinimas
 
-HACS atnaujina integraciją, o joje yra ir tos pačios versijos TV programa. Perkrovus HA, *Settings → Updates* atsiranda „TV programa“: paspaudus **Install**, televizorius ją pasiima iš HA ir įsidiegia.
+TV programą integracija pati randa „GitHub“ Releases (tikrina kas 3 val.): *Settings → Updates → TV programa → Install*. HA perkrauti nereikia. Jei naujai programai reikia naujesnės integracijos, ji nesiūloma, kol neatnaujini per HACS ir neperkrauni HA.
 
-Nauja versija išleidžiama pakeitus `version` faile `custom_components/namai_tv/manifest.json` ir įkėlus į `main`: „GitHub Actions“ patikrina, sukompiliuoja ir sukuria Release. Reikia dviejų *Actions secrets*: `KEYSTORE_BASE64` ir `KEYSTORE_PASS`.
+Versijos išleidžiamos įkėlus į `main`:
+- pakeitus tik `android/version.txt` – TV programa (pre-release, HACS jos nerodo);
+- pakeitus `version` faile `custom_components/namai_tv/manifest.json` – integracija su programa.
+
+`android/needs.txt` nurodo seniausią integraciją, su kuria programa veikia. Reikia dviejų *Actions secrets*: `KEYSTORE_BASE64` ir `KEYSTORE_PASS`.
 
 ## Pranešimai televizoriuje
 

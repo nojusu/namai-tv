@@ -45,5 +45,9 @@ SERVICE_SHOW = "show_notification"
 
 # Put in the release by GitHub, together with the integration.
 APP_FILE = "app/namai-tv.apk"
+APP_VERSION_FILE = "app/version.txt"
+RELEASES_URL = "https://api.github.com/repos/nojusu/namai-tv/releases?per_page=20"
+DOWNLOAD_URL = "https://github.com/nojusu/namai-tv/releases/download/"
+APP_MAX_BYTES = 30 * 1024 * 1024
 APP_SEEN = 90
 APP_TIMEOUT = 300

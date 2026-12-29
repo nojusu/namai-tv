@@ -12,6 +12,19 @@ AUTH = {"Authorization": f"NamaiTV {SECRET}"}
 BODY = {"id": "cd" * 16, "secret": SECRET, "code": "123456", "name": "Svetainė"}
 
 
+@pytest.fixture(autouse=True)
+def _no_github(monkeypatch):
+    """Nothing here asks the real GitHub by itself."""
+    from custom_components.namai_tv import releases
+
+    async def nothing(self):
+        return None
+
+    real = releases.Releases._async_update_data
+    monkeypatch.setattr(releases.Releases, "_real", real, raising=False)
+    monkeypatch.setattr(releases.Releases, "_async_update_data", nothing)
+
+
 @pytest.fixture
 async def tv(hass, hass_client_no_auth):
     assert await async_setup_component(hass, "http", {})
@@ -306,41 +319,64 @@ async def test_migration(hass):
     assert entry.options == {"rows": ["scenes", "apps", "cameras"]} and entry.minor_version == 3
 
 
-async def test_app_update(hass, tv, tmp_path):
+def _release(tag, app, needs):
+    name = f"namai-tv-{app}-needs-{needs}.apk"
+    base = "https://github.com/nojusu/namai-tv/releases"
+    return {"html_url": f"{base}/tag/{tag}", "draft": False, "prerelease": tag.startswith("tv"),
+            "assets": [{"name": "namai_tv.zip", "browser_download_url": "x"},
+                       {"name": name, "browser_download_url": f"{base}/download/{tag}/{name}"}]}
+
+
+async def test_app_update(hass, tv, aioclient_mock):
+    from custom_components.namai_tv.const import RELEASES_URL
+    from custom_components.namai_tv.releases import newest
     from homeassistant.exceptions import HomeAssistantError
     from homeassistant.helpers import entity_registry as er
 
     client, entry = tv
     hub = entry.runtime_data
     entity_id = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)[0].entity_id
-    hub.app_file = None  # A local build may be in the folder.
     assert (await client.get("/api/namai_tv/app", headers=AUTH)).status == 404
-    hub.app_file = tmp_path / "namai-tv.apk"
-    hub.app_file.write_bytes(b"apk")
-    hub.app_latest = "9.9.9"
+
+    # An app for a newer integration is not offered.
+    releases = [_release("v99.0.0", "99.0.0", "99.0.0"), _release("tv-9.10.0", "9.10.0", "0.7.0"), _release("v0.7.0", "9.9.0", "0.7.0")]
+    assert newest(releases, "0.7.0").version == "9.10.0" and newest(releases[:1], "0.7.0") is None
+    evil = _release("v1", "50.0.0", "0.1.0")
+    evil["assets"][1]["browser_download_url"] = "https://example.com/namai-tv-50.0.0-needs-0.1.0.apk"
+    assert newest([evil], "0.7.0") is None
+
+    aioclient_mock.get(RELEASES_URL, json=releases)
+    aioclient_mock.get(releases[1]["assets"][1]["browser_download_url"], content=b"online")
+    hub.bundled = ("9.9.0", b"bundled")
+    hub.releases.async_set_updated_data(await hub.releases._real())
     install = lambda: hass.services.async_call("update", "install", {"entity_id": entity_id}, blocking=True)  # noqa: E731
 
-    first = await (await client.get("/api/namai_tv/notices?version=0.5.0", headers=AUTH)).json()
-    await hass.async_block_till_done()
-    state = hass.states.get(entity_id)
-    assert state.state == "on" and state.attributes["installed_version"] == "0.5.0"
-    assert state.attributes["latest_version"] == "9.9.9"
+    async def update(version, body):
+        first = await (await client.get("/api/namai_tv/notices?version=0.5.0", headers=AUTH)).json()
+        await hass.async_block_till_done()
+        state = hass.states.get(entity_id)
+        assert state.state == "on" and state.attributes["installed_version"] == "0.5.0"
+        assert state.attributes["latest_version"] == version
+        wait = asyncio.create_task(client.get(f"/api/namai_tv/notices?after={first['last']}&version=0.5.0", headers=AUTH))
+        await asyncio.sleep(0.1)
+        running = asyncio.create_task(install())
+        assert (await (await asyncio.wait_for(wait, 2)).json())["items"][0]["update"] is True
+        assert (await client.get("/api/namai_tv/app")).status == 401
+        r = await client.get("/api/namai_tv/app", headers=AUTH)
+        assert r.status == 200 and await r.read() == body
+        assert not running.done() and hass.states.get(entity_id).attributes["in_progress"] is True
+        # The new app starts and says who it is.
+        await client.get(f"/api/namai_tv/notices?version={version}", headers=AUTH)
+        await asyncio.wait_for(running, 2)
+        await hass.async_block_till_done()
+        assert hass.states.get(entity_id).state == "off" and hub.app is None
 
-    wait = asyncio.create_task(client.get(f"/api/namai_tv/notices?after={first['last']}&version=0.5.0", headers=AUTH))
-    await asyncio.sleep(0.1)
-    running = asyncio.create_task(install())
-    assert (await (await asyncio.wait_for(wait, 2)).json())["items"][0]["update"] is True
-    assert (await client.get("/api/namai_tv/app")).status == 401
-    r = await client.get("/api/namai_tv/app", headers=AUTH)
-    assert r.status == 200 and await r.read() == b"apk"
-    assert not running.done() and hass.states.get(entity_id).attributes["in_progress"] is True
-    # The new app starts and says who it is.
-    await client.get("/api/namai_tv/notices?version=9.9.9", headers=AUTH)
-    await asyncio.wait_for(running, 2)
-    await hass.async_block_till_done()
-    assert hass.states.get(entity_id).state == "off"
+    await update("9.10.0", b"online")
+    # Without GitHub the bundled one is still there.
+    hub.releases.async_set_updated_data(None)
+    await update("9.9.0", b"bundled")
 
-    hub.app_latest = "9.9.10"
+    hub.bundled = ("9.9.1", b"x")
     hub._seen = float("-inf")
     with pytest.raises(HomeAssistantError):
         await install()

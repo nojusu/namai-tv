@@ -12,7 +12,7 @@ from pathlib import Path
 import random
 import re
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
@@ -62,6 +62,9 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from .releases import Releases
 
 # "Svetainė - Filmų vakaras" is shown on the TV as "Filmų vakaras".
 _PREFIX = re.compile(r"^.+?\s[-–—]\s+(?=\S)")
@@ -144,8 +147,10 @@ class TvHub:
         self.last_notice = self.rev
         self._noticed = asyncio.Event()
         self._last_photo: str | None = None
-        self.app_file: Path | None = None
-        self.app_latest: str | None = None
+        # The app that came with the integration, and the one being given to the TV now.
+        self.bundled: tuple[str, bytes] | None = None
+        self.app: bytes | None = None
+        self.releases: Releases
         self._seen = float("-inf")
         self._updated = asyncio.Event()
 
@@ -253,21 +258,27 @@ class TvHub:
             )
             self._updated.set()
 
-    async def async_update_app(self) -> None:
-        """Have the TV fetch and install the app that came with the integration."""
-        if self.app_file is None or time.monotonic() - self._seen > APP_SEEN:
+    def check_reachable(self) -> None:
+        if time.monotonic() - self._seen > APP_SEEN:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="tv_away")
+
+    async def async_update_app(self, version: str, app: bytes) -> None:
+        """Have the TV fetch and install this app."""
+        self.check_reachable()
+        self.app = app
         self._updated.clear()
         self.async_notify({"update": True})
         try:
             async with asyncio.timeout(APP_TIMEOUT):
-                while self.app_version != self.app_latest:
+                while self.app_version != version:
                     await self._updated.wait()
                     self._updated.clear()
         except TimeoutError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="tv_not_updated"
             ) from err
+        finally:
+            self.app = None
 
     @callback
     def async_poke(self) -> None:

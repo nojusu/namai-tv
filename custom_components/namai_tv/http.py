@@ -304,13 +304,13 @@ class AppView(_View):
     url = "/api/namai_tv/app"
     name = "api:namai_tv:app"
 
-    async def get(self, request: web.Request) -> web.StreamResponse:
+    async def get(self, request: web.Request) -> web.Response:
         if (hub := _hub(request)) is None:
             return self.json({}, HTTPStatus.UNAUTHORIZED)
-        if hub.app_file is None:
+        if hub.app is None:
             return self.json({}, HTTPStatus.NOT_FOUND)
-        return web.FileResponse(
-            hub.app_file, headers={"Content-Type": "application/vnd.android.package-archive"}
+        return web.Response(
+            body=hub.app, content_type="application/vnd.android.package-archive"
         )
 
 

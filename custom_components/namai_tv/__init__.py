@@ -12,9 +12,10 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .const import APP_FILE, DOMAIN, OPT_ROWS, SERVICE_SHOW, vol
+from .const import APP_FILE, APP_VERSION_FILE, DOMAIN, OPT_ROWS, SERVICE_SHOW, vol
 from .http import async_forget_sessions, async_register
 from .hub import TvHub
+from .releases import Releases
 
 type NamaiTvConfigEntry = ConfigEntry[TvHub]
 
@@ -31,6 +32,16 @@ _SHOW = vol.Schema(
         vol.Optional("tv"): cv.string,
     }
 )
+
+
+def _bundled() -> tuple[str, bytes] | None:
+    """The app that came with the integration, in releases only."""
+    folder = Path(__file__).parent
+    try:
+        version = (folder / APP_VERSION_FILE).read_text().strip()
+        return version, (folder / APP_FILE).read_bytes()
+    except OSError:
+        return None
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -72,15 +83,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: NamaiTvConfigEntry) -> b
     async_register(hass)
     hub = TvHub(hass, entry)
     entry.runtime_data = hub
-    app = Path(__file__).parent / APP_FILE
-    if await hass.async_add_executor_job(app.is_file):
-        hub.app_file = app
-        hub.app_latest = str((await async_get_integration(hass, DOMAIN)).version)
+    hub.bundled = await hass.async_add_executor_job(_bundled)
+    hub.releases = Releases(hass, entry, str((await async_get_integration(hass, DOMAIN)).version))
     hub.async_start()
     await hub.async_make_photo_folder()
     entry.async_on_unload(hub.async_stop)
     entry.async_on_unload(entry.add_update_listener(_async_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Not waited for: everything else works without the internet.
+    entry.async_create_background_task(hass, hub.releases.async_refresh(), "namai_tv releases")
     return True
 
 
