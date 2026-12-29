@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
+from collections.abc import Mapping
+from datetime import datetime
 from io import BytesIO
 import logging
 from pathlib import Path
@@ -26,6 +28,7 @@ from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.sun import get_astral_event_date, get_astral_location
 from homeassistant.helpers.translation import async_translate_state
 from homeassistant.util import dt as dt_util
 
@@ -66,6 +69,7 @@ _ACTIVE_OFF = {"off", "docked", "disarmed", "not_home", "idle", "closed", "locke
 
 
 _SUN = "sun.sun"
+_HOURS = 7 * 24
 _KMH = {"m/s": 3.6, "mph": 1.609, "kn": 1.852, "ft/s": 1.097}
 _PHOTOS = {".jpg", ".jpeg", ".png", ".webp"}
 
@@ -91,6 +95,20 @@ def _photo(folder: Path, last: str | None) -> tuple[str, bytes] | None:
         except (OSError, ValueError, Image.DecompressionBombError):
             continue  # Not a picture after all.
     return None
+
+
+def _phase(elevation: float, rising: bool) -> str:
+    if elevation > 6:
+        return "day"
+    if elevation < -8:
+        return "night"
+    return "dawn" if rising else "dusk"
+
+
+def _air(speed: Any, unit: str | None) -> int:
+    """Wind for the picture: calm, windy or strong."""
+    kmh = (speed if isinstance(speed, (int, float)) else 0) * _KMH.get(unit or "", 1)
+    return 0 if kmh < 18 else 1 if kmh < 36 else 2
 
 
 def _degrees(value: Any) -> str | None:
@@ -178,11 +196,7 @@ class TvHub:
         elevation = sun.attributes.get("elevation")
         if elevation is None:
             return "day" if sun.state == "above_horizon" else "night"
-        if elevation > 6:
-            return "day"
-        if elevation < -8:
-            return "night"
-        return "dawn" if sun.attributes.get("rising") else "dusk"
+        return _phase(elevation, bool(sun.attributes.get("rising")))
 
     @property
     def _photo_folder(self) -> Path:
@@ -372,15 +386,15 @@ class TvHub:
         if not entity_id or (state := self.hass.states.get(entity_id)) is None:
             return None
         temperature = _degrees(state.attributes.get(ATTR_TEMPERATURE))
-        speed = state.attributes.get("wind_speed") or 0
-        speed *= _KMH.get(state.attributes.get("wind_speed_unit"), 1)
         sun = self.hass.states.get(_SUN)
         return {
             "condition": state.state,
             "text": self._text(state),
             "temperature": self._outdoor() or temperature,
             "forecast": temperature,
-            "wind": 0 if speed < 18 else 1 if speed < 36 else 2,
+            "wind": _air(
+                state.attributes.get("wind_speed"), state.attributes.get("wind_speed_unit")
+            ),
             "azimuth": round(sun.attributes.get("azimuth", 180)) if sun else 180,
         }
 
@@ -406,21 +420,57 @@ class TvHub:
             except (HomeAssistantError, KeyError, TypeError, TimeoutError):
                 return []  # This weather service has no such forecast.
 
-        def moment(value: Any) -> int | None:
+        def moment(value: Any) -> datetime | None:
             parsed = dt_util.parse_datetime(str(value)) if value else None
-            return int(dt_util.as_utc(parsed).timestamp() * 1000) if parsed else None
+            return dt_util.as_utc(parsed) if parsed else None
 
-        def part(item: dict[str, Any]) -> dict[str, Any]:
+        def stamp(value: datetime | None) -> int | None:
+            return int(value.timestamp() * 1000) if value else None
+
+        def facts(o: Mapping[str, Any]) -> dict[str, Any]:
+            """What is known, whether for now, an hour or a day."""
+            bearing = o.get("wind_bearing")
             return {
-                "at": moment(item.get("datetime")),
-                "condition": item.get("condition") or "",
+                "feels": _degrees(o.get("apparent_temperature")),
+                "humidity": _with_unit(o.get("humidity"), "%"),
+                "wind_speed": _with_unit(o.get("wind_speed"), a.get("wind_speed_unit")),
+                "gust": _with_unit(o.get("wind_gust_speed"), a.get("wind_speed_unit")),
+                "bearing": bearing if isinstance(bearing, (int, float)) else None,
+                "pressure": _with_unit(o.get("pressure"), a.get("pressure_unit")),
+                "clouds": _with_unit(o.get("cloud_coverage"), "%"),
+                "uv": _with_unit(o.get("uv_index"), None, 1),
+            }
+
+        location = get_astral_location(self.hass)[0]
+
+        def part(item: dict[str, Any], day: bool) -> dict[str, Any] | None:
+            if (at := moment(item.get("datetime"))) is None:
+                return None
+            condition = item.get("condition") or ""
+            sky: dict[str, Any] = {"phase": "day", "azimuth": 180}
+            if day:
+                date = dt_util.as_local(at).date()
+                for key in ("sunrise", "sunset"):
+                    sky[key] = stamp(get_astral_event_date(self.hass, key, date))
+            else:
+                azimuth = location.solar_azimuth(at)
+                sky = {
+                    "phase": _phase(location.solar_elevation(at), azimuth < 180),
+                    "azimuth": round(azimuth),
+                }
+            return {
+                **facts(item),
+                **sky,
+                "at": stamp(at),
+                "condition": condition,
+                "text": self._condition(state, condition),
+                "wind": _air(item.get("wind_speed"), a.get("wind_speed_unit")),
                 "temperature": _degrees(item.get("temperature")),
                 "low": _degrees(item.get("templow")),
                 "rain": _with_unit(item.get("precipitation"), a.get("precipitation_unit"), 1)
                 if item.get("precipitation")
                 else None,
                 "chance": item.get("precipitation_probability"),
-                "wind": _with_unit(item.get("wind_speed"), a.get("wind_speed_unit")),
             }
 
         hourly, daily = await asyncio.gather(forecast("hourly"), forecast("daily"))
@@ -428,23 +478,25 @@ class TvHub:
         sun = self.hass.states.get(_SUN)
         return {
             **now,
+            **facts(a),
             "outdoor": self._outdoor(),
             "phase": self._sun_phase(),
-            "feels": _degrees(a.get("apparent_temperature")),
-            "humidity": _with_unit(a.get("humidity"), "%"),
-            "wind_speed": _with_unit(a.get("wind_speed"), a.get("wind_speed_unit")),
-            "gust": _with_unit(a.get("wind_gust_speed"), a.get("wind_speed_unit")),
-            "bearing": a.get("wind_bearing")
-            if isinstance(a.get("wind_bearing"), (int, float))
-            else None,
-            "pressure": _with_unit(a.get("pressure"), a.get("pressure_unit")),
-            "clouds": _with_unit(a.get("cloud_coverage"), "%"),
-            "uv": None if a.get("uv_index") is None else f"{round(a['uv_index'], 1):g}",
-            "sunrise": moment(sun.attributes.get("next_rising")) if sun else None,
-            "sunset": moment(sun.attributes.get("next_setting")) if sun else None,
-            "hourly": [h for h in map(part, hourly) if h["at"] and h["at"] > start][:24],
-            "daily": [d for d in map(part, daily) if d["at"]][:7],
+            "sunrise": stamp(moment(sun.attributes.get("next_rising"))) if sun else None,
+            "sunset": stamp(moment(sun.attributes.get("next_setting"))) if sun else None,
+            "hourly": [h for i in hourly if (h := part(i, False)) and h["at"] > start][:_HOURS],
+            "daily": [d for i in daily if (d := part(i, True))][:7],
         }
+
+    def _condition(self, state: State, condition: str) -> str:
+        entity = er.async_get(self.hass).async_get(state.entity_id)
+        return async_translate_state(
+            self.hass,
+            condition,
+            "weather",
+            entity.platform if entity else None,
+            entity.translation_key if entity else None,
+            None,
+        )
 
     def snapshot(self) -> dict[str, Any]:
         """Everything the TV draws."""

@@ -39,4 +39,6 @@
     <string name="button_saved_hint">Paspausk jį dar kartą ir pamatysi kamerą. Baigęs spausk Atgal.</string>
     <string name="button_off">Mygtukai dar neįjungti</string>
     <string name="button_off_hint">Kompiuteryje paleisk: bash tv.sh idiegti</string>
+    <string name="rain_then">Krituliai</string>
+    <string name="no_hours">Šiai dienai valandinės prognozės nėra</string>
 </resources>

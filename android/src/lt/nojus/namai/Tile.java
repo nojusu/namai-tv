@@ -10,6 +10,7 @@ class Tile extends FrameLayout {
     private final GradientDrawable fill;
     private final GradientDrawable ring;
     private int color = Ui.CARD;
+    private boolean glass;
 
     Tile(Context c, float radiusDp) {
         super(c);
@@ -35,16 +36,27 @@ class Tile extends FrameLayout {
 
     void setColor(int value) {
         color = value;
-        fill.setColor(isFocused() ? Ui.mix(color, 0xFFFFFFFF, .10f) : color);
+        fill.setColor(shade(isFocused()));
+    }
+
+    /** See-through, for tiles over a picture. */
+    void setGlass(int value) {
+        glass = true;
+        setColor(value);
+    }
+
+    private int shade(boolean focused) {
+        if (!focused) return color;
+        return glass ? 0x33FFFFFF : Ui.mix(color, 0xFFFFFFFF, .10f);
     }
 
     @Override
     protected void onFocusChanged(boolean focused, int direction, Rect previous) {
         super.onFocusChanged(focused, direction, previous);
-        fill.setColor(focused ? Ui.mix(color, 0xFFFFFFFF, .10f) : color);
+        fill.setColor(shade(focused));
         ring.setStroke(focused ? Ui.dp(getContext(), 2.5f) : 0, Ui.accent);
         animate().scaleX(focused ? 1.07f : 1f).scaleY(focused ? 1.07f : 1f)
-                .translationZ(focused ? Ui.dp(getContext(), 8) : 0)
+                .translationZ(focused && !glass ? Ui.dp(getContext(), 8) : 0)
                 .alpha(1f).translationY(0f)
                 .setStartDelay(0).setDuration(focused ? 200 : 160).setInterpolator(Ui.EASE).start();
     }

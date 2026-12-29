@@ -40,4 +40,6 @@
     <string name="button_saved_hint">Press it again to see the camera. Then press Back.</string>
     <string name="button_off">Buttons are not turned on yet</string>
     <string name="button_off_hint">Turn on Namai TV camera button in Settings → Accessibility</string>
+    <string name="rain_then">Precipitation</string>
+    <string name="no_hours">No hourly forecast for this day</string>
 </resources>

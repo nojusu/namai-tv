@@ -183,8 +183,11 @@ async def test_weather(hass, tv):
     hass.services.async_register("weather", "get_forecasts", forecast, supports_response=SupportsResponse.ONLY)
     got = await (await client.get(url, headers=AUTH)).json()
     assert len(got["daily"]) == 7 and len(got["hourly"]) == 9
-    assert got["daily"][1] == {"at": 4070952000000 + 86400000, "condition": "snowy", "temperature": "2°", "low": "-2°",
-                               "rain": "1.2 mm", "chance": None, "wind": "3 m/s"}
+    day = got["daily"][1]
+    assert day["at"] == 4070952000000 + 86400000 and day["condition"] == "snowy" and day["phase"] == "day"
+    assert (day["temperature"], day["low"], day["rain"], day["wind_speed"]) == ("2°", "-2°", "1.2 mm", "3 m/s")
+    assert day["wind"] == 0 and day["sunrise"] < day["sunset"] and day["text"]
+    assert got["hourly"][0]["phase"] in ("day", "dawn", "dusk", "night") and 0 <= got["hourly"][0]["azimuth"] <= 360
     hass.states.async_set("sensor.out", "unavailable")
     assert entry.runtime_data.snapshot()["weather"]["temperature"] == "0°"
 
@@ -291,6 +294,7 @@ async def test_app_update(hass, tv, tmp_path):
     client, entry = tv
     hub = entry.runtime_data
     entity_id = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)[0].entity_id
+    hub.app_file = None  # A local build may be in the folder.
     assert (await client.get("/api/namai_tv/app", headers=AUTH)).status == 404
     hub.app_file = tmp_path / "namai-tv.apk"
     hub.app_file.write_bytes(b"apk")

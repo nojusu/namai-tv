@@ -24,6 +24,8 @@ final class SkyView extends View {
     private String condition = "";
     private int wind;
     private int azimuth = 180;
+    /** Shorter fades where the sky follows the remote. */
+    boolean quick;
 
     SkyView(Context c) {
         super(c);
@@ -69,12 +71,12 @@ final class SkyView extends View {
     private void swap(final Sky next) {
         animate().cancel();
         if (sky == null) setAlpha(0f);
-        animate().alpha(0f).setDuration(sky == null ? 0 : 500).withEndAction(new Runnable() {
+        animate().alpha(0f).setDuration(sky == null ? 0 : quick ? 160 : 500).withEndAction(new Runnable() {
             @Override
             public void run() {
                 sky = next;
                 invalidate();
-                animate().alpha(1f).setDuration(1100).withEndAction(null).start();
+                animate().alpha(1f).setDuration(quick ? 380 : 1100).withEndAction(null).start();
             }
         }).start();
     }
